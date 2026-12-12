@@ -23,7 +23,6 @@ secrecy = { version = "0.10.3", features = ["serde"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.10.9"
-toml = "1.2.3"
 tower-sessions-core = "0.14.0"
 
 [dev-dependencies]
@@ -33,4 +32,5 @@ serde_urlencoded = "0.7.1"
 tempfile = "3.27.0"
 tokio = { version = "1.50.0", features = ["macros", "rt-multi-thread"] }
 tokio-rustls = "0.26.6"
+toml = "1.2.3"
 url = "2.5.9"

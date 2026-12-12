@@ -46,42 +46,8 @@ pub struct WebhookConfig {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
-
     use super::*;
     use crate::jmap::JmapUrl;
-
-    #[test]
-    fn toml_fallback_finds_jmap_url_at_root() {
-        let raw = "jmap_url = \"https://mail.example.com\"\n\n[service]\nname = \"test\"\n";
-        let table = raw.parse::<toml::Table>().unwrap();
-        let url = table
-            .get("jmap_url")
-            .or_else(|| {
-                table
-                    .get("service")
-                    .and_then(|v| v.as_table())
-                    .and_then(|t| t.get("jmap_url"))
-            })
-            .and_then(|v| v.as_str());
-        assert_eq!(url, Some("https://mail.example.com"));
-    }
-
-    #[test]
-    fn toml_fallback_finds_jmap_url_under_service() {
-        let raw = "[service]\nname = \"test\"\njmap_url = \"https://mail.example.com\"\n";
-        let table = raw.parse::<toml::Table>().unwrap();
-        let url = table
-            .get("jmap_url")
-            .or_else(|| {
-                table
-                    .get("service")
-                    .and_then(|v| v.as_table())
-                    .and_then(|t| t.get("jmap_url"))
-            })
-            .and_then(|v| v.as_str());
-        assert_eq!(url, Some("https://mail.example.com"));
-    }
 
     #[test]
     fn default_config_has_expected_values() {

@@ -10,7 +10,7 @@ use acton_service::session::{
 use axum::Extension;
 use clap::Parser;
 
-use crate::jmap::{JmapUrl, new_client_cache};
+use crate::jmap::new_client_cache;
 
 mod assets;
 mod calendar;
@@ -48,43 +48,11 @@ pub async fn serve(
     let client_cache = new_client_cache();
     let broadcaster = Arc::new(SseBroadcaster::new());
 
-    let mut config = match config_path {
-        Some(ref path) => {
-            let path_str = path.to_string_lossy();
-            info!("Loading config from {path_str}");
-            Config::<MissiveConfig>::load_from(&path_str).map_err(|e| CliError::ServeFailed {
-                message: format!("failed to load config from '{path_str}': {e}"),
-            })?
-        }
-        None => Config::<MissiveConfig>::load().map_err(|e| CliError::ServeFailed {
-            message: format!("failed to load config: {e}"),
-        })?,
-    };
-    info!(
-        "Loaded config: service={}, jmap_url={}",
-        config.service.name, config.custom.jmap_url
-    );
-
+    let mut config = cli::load_config(config_path)?;
     if config.custom.jmap_url.is_empty() {
-        // Fallback: figment doesn't properly deserialize #[serde(flatten)] fields.
-        // Also check inside [service] table in case jmap_url was placed there.
-        if let Ok(raw) = std::fs::read_to_string("config.toml")
-            && let Ok(table) = raw.parse::<toml::Table>()
-        {
-            let url = table
-                .get("jmap_url")
-                .or_else(|| {
-                    table
-                        .get("service")
-                        .and_then(|v| v.as_table())
-                        .and_then(|t| t.get("jmap_url"))
-                })
-                .and_then(|v| v.as_str());
-            if let Some(url) = url {
-                config.custom.jmap_url = JmapUrl::from(url);
-                info!("Loaded jmap_url from config.toml: {url}");
-            }
-        }
+        return Err(CliError::ConfigInvalid {
+            message: "Set jmap_url in config.toml or ACTON_JMAP_URL".to_string(),
+        });
     }
 
     if let Err(e) = config.custom.jmap_url.validate() {
@@ -133,18 +101,20 @@ pub async fn serve(
         if webhook_config.jmap_username.is_empty() || webhook_config.jmap_password.is_empty() {
             return Err(CliError::ConfigInvalid {
                 message: "webhook.jmap_username and webhook.jmap_password are required \
-                          (set ACTON_WEBHOOK_JMAP_USERNAME and ACTON_WEBHOOK_JMAP_PASSWORD)"
+                          (set ACTON_WEBHOOK__JMAP_USERNAME and ACTON_WEBHOOK__JMAP_PASSWORD)"
                     .to_string(),
             });
         }
 
-        let worker = service.state().background_worker().ok_or_else(|| {
-            CliError::ConfigInvalid {
-                message: "BackgroundWorker not available; \
+        let worker =
+            service
+                .state()
+                .background_worker()
+                .ok_or_else(|| CliError::ConfigInvalid {
+                    message: "BackgroundWorker not available; \
                           enable [background_worker] in config"
-                    .to_string(),
-            }
-        })?;
+                        .to_string(),
+                })?;
 
         let jmap_url = config.custom.jmap_url.clone();
         let wh_config = webhook_config.clone();
@@ -208,8 +178,7 @@ where
                 .route("/flash", get(routes::emails::get_flash))
                 .route(
                     "/contacts",
-                    get(routes::contacts::list_contacts)
-                        .post(routes::contacts::create_contact),
+                    get(routes::contacts::list_contacts).post(routes::contacts::create_contact),
                 )
                 .route("/contacts/new", get(routes::contacts::new_contact_form))
                 .route("/contacts/cancel", get(routes::contacts::cancel_form))
@@ -223,14 +192,10 @@ where
                     "/contacts/{id}/edit",
                     get(routes::contacts::edit_contact_form),
                 )
-                .route(
-                    "/calendar/month",
-                    get(routes::calendar::get_month),
-                )
+                .route("/calendar/month", get(routes::calendar::get_month))
                 .route(
                     "/calendar/events",
-                    get(routes::calendar::list_events)
-                        .post(routes::calendar::create_event),
+                    get(routes::calendar::list_events).post(routes::calendar::create_event),
                 )
                 .route(
                     "/calendar/events/new",

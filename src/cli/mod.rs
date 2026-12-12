@@ -122,44 +122,31 @@ fn run_config(output: Option<String>) -> Result<(), CliError> {
     Ok(())
 }
 
-/// Load configuration, optionally from a specific path.
-fn load_config(
+/// Use the same file, environment overrides and validation for serve and sanity.
+pub(crate) fn load_config(
     config_path: Option<PathBuf>,
 ) -> Result<Config<crate::config::MissiveConfig>, CliError> {
-    match config_path {
+    let result = match &config_path {
         Some(path) => {
-            let raw = std::fs::read_to_string(&path).map_err(|e| CliError::ConfigRead {
-                path: path.display().to_string(),
-                message: e.to_string(),
-            })?;
-            let table: toml::Table = raw.parse().map_err(|e: toml::de::Error| CliError::ConfigRead {
-                path: path.display().to_string(),
-                message: e.to_string(),
-            })?;
-            let mut config = Config::<crate::config::MissiveConfig>::default();
-
-            if let Some(url) = table.get("jmap_url").and_then(|v| v.as_str()) {
-                config.custom.jmap_url = crate::jmap::JmapUrl::from(url);
+            let name = path.display().to_string();
+            // Figment treats missing files as optional, even for an explicit --config.
+            if !path.is_file() {
+                return Err(CliError::ConfigRead {
+                    path: name,
+                    message: "expected a configuration file".to_string(),
+                });
             }
-            if let Some(ps) = table.get("page_size").and_then(|v| v.as_integer()) {
-                config.custom.page_size = ps as usize;
-            }
-            if let Some(service) = table.get("service").and_then(|v| v.as_table()) {
-                if let Some(name) = service.get("name").and_then(|v| v.as_str()) {
-                    config.service.name = name.to_string();
-                }
-                if let Some(port) = service.get("port").and_then(|v| v.as_integer()) {
-                    config.service.port = port as u16;
-                }
-            }
-
-            Ok(config)
+            Config::load_from(&name)
         }
-        None => Config::<crate::config::MissiveConfig>::load().map_err(|e| CliError::ConfigRead {
-            path: "config.toml".to_string(),
-            message: e.to_string(),
-        }),
-    }
+        None => Config::load(),
+    };
+    result.map_err(|e| CliError::ConfigRead {
+        path: config_path
+            .unwrap_or_else(|| "config.toml".into())
+            .display()
+            .to_string(),
+        message: e.to_string(),
+    })
 }
 
 #[cfg(test)]

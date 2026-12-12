@@ -138,6 +138,8 @@ The Docker image uses a multi-stage build that produces a minimal Debian-based r
 
 Missive uses a layered configuration system powered by acton-service's [Figment-based config](https://govcraft.github.io/acton-service/docs/configuration). Environment variables take precedence over config files and use the `ACTON_` prefix.
 
+Both `serve` and `sanity` use the same configuration loader. Pass `--config FILE` to select a specific file. Place `jmap_url` and `page_size` at the root, above `[service]`. Acton rejects unknown keys inside `[service]`.
+
 Calendar and contacts require an HTTPS JMAP API URL with a trusted certificate matching the server hostname. For a private certificate authority, install its root certificate in the trust store of the host or container running Missive.
 
 ### Config File
@@ -245,14 +247,16 @@ Missive can deliver HTTP POST notifications for email lifecycle events, enabling
 ### Webhook Configuration
 
 ```toml
+[background_worker]
+enabled = true
+
 [webhook]
 url = "https://your-app.example.com/webhook"
-secret = "your-hmac-secret"
-jmap_username = "user@example.com"
-jmap_password = "password"
 include_body = false
 ping_interval = 60
 ```
+
+Supply the account and signing key through `ACTON_WEBHOOK__JMAP_USERNAME`, `ACTON_WEBHOOK__JMAP_PASSWORD`, and `ACTON_WEBHOOK__SECRET`. Use a protected environment file or a secret manager. The double underscore separates the table from the key.
 
 | Field | Description | Default |
 |-------|-------------|---------|
