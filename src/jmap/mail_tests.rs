@@ -9,7 +9,7 @@ use tokio::sync::{Mutex, mpsc};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-async fn mock_server(
+pub(crate) async fn mock_server(
     responses: Vec<Value>,
 ) -> TestResult<(Client, mpsc::UnboundedReceiver<Value>)> {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
@@ -82,7 +82,9 @@ async fn trash_destroy_is_conditional_and_never_retries_a_state_mismatch() -> Te
             reply,
         ])
         .await?;
-        let result = delete_emails(&client, &[EmailId::from("first")], &trash, &trash).await;
+        let result = delete_emails(&client, &[EmailId::from("first")], &trash, &trash)
+            .await
+            .and_then(MutationOutcome::require_all);
         assert_eq!(result.is_ok(), success, "{result:?}");
         assert_eq!(calls.try_recv()?[0], "Email/get");
         let write = calls.try_recv()?;
@@ -107,7 +109,8 @@ async fn inbox_delete_only_moves_messages_to_trash() -> TestResult {
         &MailboxId::from("inbox"),
         &MailboxId::from("trash"),
     )
-    .await?;
+    .await?
+    .require_all()?;
     assert_eq!(calls.try_recv()?[0], "Email/get");
     let write = calls.try_recv()?;
     assert_eq!(write[1]["ifInState"], "original");
@@ -116,5 +119,124 @@ async fn inbox_delete_only_moves_messages_to_trash() -> TestResult {
         write[1]["update"]["first"],
         json!({"mailboxIds/inbox":false,"mailboxIds/trash":true})
     );
+    Ok(())
+}
+
+pub(crate) fn mailboxes() -> Value {
+    json!([["Mailbox/get",{"state":"s","list":[
+        {"id":"drafts","name":"Drafts","role":"drafts","unreadEmails":0},
+        {"id":"sent","name":"Sent","role":"sent","unreadEmails":0}
+    ],"notFound":[]},"s0"]])
+}
+
+fn message() -> EmailContent<'static> {
+    EmailContent {
+        from_email: "a@example.org",
+        to: "b@example.org",
+        cc: "",
+        bcc: "",
+        subject: "test",
+        body_text: "content",
+        body_html: None,
+        threading: &ThreadingHeaders {
+            in_reply_to: None,
+            references: None,
+        },
+        attachments: vec![],
+    }
+}
+
+pub(crate) fn email_created() -> Value {
+    json!([["Email/set",{"created":{"c0":{"id":"first"}}},"s0"]])
+}
+
+#[tokio::test]
+async fn draft_requires_successful_creation_with_an_id() -> TestResult {
+    for (reply, success) in [
+        (json!([["error",{"type":"forbidden"},"s0"]]), false),
+        (
+            json!([["Email/set",{"notCreated":{"c0":{"type":"overQuota"}}},"s0"]]),
+            false,
+        ),
+        (json!([["Email/set",{"created":{"c0":{}}},"s0"]]), false),
+        (
+            json!([["Email/set",{"created":{"other":{"id":"first"}}},"s0"]]),
+            false,
+        ),
+        (email_created(), true),
+    ] {
+        let (client, mut calls) = mock_server(vec![mailboxes(), reply]).await?;
+        let result = save_draft(&client, &message()).await;
+        assert_eq!(result.is_ok(), success, "{result:?}");
+        assert_eq!(calls.try_recv()?[0], "Mailbox/get");
+        assert_eq!(calls.try_recv()?[0], "Email/set");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn submission_requires_successful_creation_and_distinguishes_filing_failure() -> TestResult {
+    let submitted = json!(["EmailSubmission/set",{"created":{"c0":{"id":"sub"}}},"s0"]);
+    let unfiled = || Some(SubmissionOutcome::SentButFilingUnconfirmed);
+    for (reply, expected) in [
+        (json!([["error",{"type":"forbidden"},"s0"]]), None),
+        (
+            json!([["EmailSubmission/set",{"notCreated":{"c0":{"type":"forbidden"}}},"s0"]]),
+            None,
+        ),
+        (json!([["EmailSubmission/set",{"created":{}},"s0"]]), None),
+        (json!([submitted]), unfiled()),
+        (
+            json!([submitted,["error",{"type":"stateMismatch"},"s0"]]),
+            unfiled(),
+        ),
+        (
+            json!([submitted,["Email/set",{"notUpdated":{"first":{"type":"forbidden"}}},"s0"]]),
+            unfiled(),
+        ),
+        (
+            json!([submitted,["Email/set",{"updated":{"other":null}},"s0"]]),
+            unfiled(),
+        ),
+        (
+            json!([submitted,["Email/set",{"updated":{"first":null}},"s0"]]),
+            Some(SubmissionOutcome::Sent),
+        ),
+    ] {
+        let (client, mut calls) = mock_server(vec![mailboxes(), email_created(), reply]).await?;
+        let result = send_email(&client, &IdentityId::from("id"), &message()).await;
+        assert_eq!(result.as_ref().ok(), expected.as_ref(), "{result:?}");
+        assert_eq!(calls.try_recv()?[0], "Mailbox/get");
+        assert_eq!(calls.try_recv()?[0], "Email/set");
+        assert_eq!(calls.try_recv()?[0], "EmailSubmission/set");
+        assert!(calls.try_recv().is_err());
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn partial_changes_report_rejected_and_missing_ids() -> TestResult {
+    let ids = ["first", "second", "third"].map(EmailId::from);
+    let update = json!([["Email/set",{"updated":{"first":null},"notUpdated":{"second":{"type":"forbidden"}}},"s0"]]);
+    let trash = MailboxId::from("trash");
+    let (client, _calls) = mock_server(vec![
+        update.clone(),update,
+        membership(json!(ids.iter().map(|id|json!({"id":id,"mailboxIds":{"trash":true}})).collect::<Vec<_>>())),
+        json!([["Email/set",{"destroyed":["first"],"notDestroyed":{"second":{"type":"forbidden"}}},"s0"]]),
+    ]).await?;
+    for outcome in [
+        bulk_set_keyword(&client, &ids, "$seen", true).await?,
+        bulk_move_emails(&client, &ids, &MailboxId::from("inbox"), &trash).await?,
+        delete_emails(&client, &ids, &trash, &trash).await?,
+    ] {
+        assert_eq!(outcome.confirmed, &ids[..1]);
+        let failures = outcome
+            .failed
+            .iter()
+            .map(|(id, _)| id.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(failures, ["second", "third"]);
+        assert!(outcome.require_all().is_err());
+    }
     Ok(())
 }

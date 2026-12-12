@@ -131,7 +131,7 @@ pub async fn list_emails(
 }
 
 pub async fn get_email(
-    AuthenticatedClient(client, _, _): AuthenticatedClient,
+    AuthenticatedClient(client, _, session): AuthenticatedClient,
     Path(id): Path<EmailId>,
 ) -> std::result::Result<impl IntoResponse, MissiveError> {
     trace!("get_email: id={id}");
@@ -139,13 +139,20 @@ pub async fn get_email(
     let mailboxes = jmap::fetch_mailboxes(&client).await?;
     trace!("get_email: returning email subject={}", email.subject);
 
-    // Mark as read on the server (fire-and-forget; don't fail the view)
-    if let Err(e) = jmap::mark_email_read(&client, &id).await {
-        error!("Failed to mark email as read: {e}");
-    }
-
-    Ok(HtmlTemplate::page(EmailDetailTemplate { email, mailboxes })
-        .with_hx_trigger("mailboxesUpdated, emailRead"))
+    // Reading the message can still succeed when changing its keywords fails.
+    let trigger = match jmap::mark_email_read(&client, &id).await {
+        Ok(()) => "mailboxesUpdated, emailRead",
+        Err(e) => {
+            error!("Failed to mark email as read: {e}");
+            push_flash(
+                &session,
+                FlashMessage::warning("Could not mark this message as read."),
+            )
+            .await;
+            "flashUpdated"
+        }
+    };
+    Ok(HtmlTemplate::page(EmailDetailTemplate { email, mailboxes }).with_hx_trigger(trigger))
 }
 
 #[derive(Deserialize)]
@@ -229,108 +236,62 @@ pub async fn send_email(
     AuthenticatedClient(client, username, session): AuthenticatedClient,
     Form(form): Form<ComposeFormData>,
 ) -> std::result::Result<impl IntoResponse, MissiveError> {
-    trace!("send_email: sending message to={}", form.to);
-    let all_identities = jmap::fetch_identities(&client).await?;
-    let identities = filter_identities_for_user(all_identities, &username);
-    let identity = identities
-        .iter()
-        .find(|i| i.id.as_str() == form.identity_id);
-
-    let from_email = match identity {
-        Some(i) => i.email.clone(),
-        None => {
-            push_flash(&session, FlashMessage::error("Invalid sending identity")).await;
-            return Ok(HtmlTemplate::page(ComposeFormTemplate {
-                identities,
-                form,
-                title: "New Message".to_string(),
-            })
-            .with_hx_trigger("flashUpdated")
-            .into_response());
-        }
-    };
-
-    let threading = jmap::ThreadingHeaders {
-        in_reply_to: Some(form.in_reply_to.as_str()).filter(|s| !s.is_empty()),
-        references: Some(form.references_header.as_str()).filter(|s| !s.is_empty()),
-    };
-    debug!(
-        "send_email: attachments_json raw value={:?}",
-        form.attachments_json
-    );
-    let attachments = build_attachments_from_form(&form);
-    debug!(
-        "send_email: {} attachment(s) parsed from form",
-        attachments.len()
-    );
-    for att in &attachments {
-        debug!(
-            "send_email: attachment blob_id={}, name={}, type={}",
-            att.blob_id, att.name, att.content_type
-        );
-    }
-    let body_html = sanitized_body_html(&form.body_html);
-    let content = jmap::EmailContent {
-        from_email: &from_email,
-        to: &form.to,
-        cc: &form.cc,
-        bcc: &form.bcc,
-        subject: &form.subject,
-        body_text: &form.body,
-        body_html: body_html.as_deref(),
-        threading: &threading,
-        attachments,
-    };
-    match jmap::send_email(
-        &client,
-        &IdentityId::from(form.identity_id.as_str()),
-        &content,
-    )
-    .await
-    {
-        Ok(()) => {
-            push_flash(&session, FlashMessage::success("Message sent")).await;
-            Ok(empty_state_with_flash())
-        }
-        Err(e) => {
-            error!("send_email failed: {e}");
-            push_flash(&session, FlashMessage::error(e.to_string())).await;
-            Ok(HtmlTemplate::page(ComposeFormTemplate {
-                identities,
-                form,
-                title: "New Message".to_string(),
-            })
-            .with_hx_trigger("flashUpdated")
-            .into_response())
-        }
-    }
+    Ok(submit_composer(&client, &username, &session, form, ComposeAction::Send).await)
 }
 
 pub async fn save_draft(
     AuthenticatedClient(client, username, session): AuthenticatedClient,
     Form(form): Form<ComposeFormData>,
 ) -> std::result::Result<impl IntoResponse, MissiveError> {
-    trace!("save_draft: saving draft");
-    let all_identities = jmap::fetch_identities(&client).await?;
-    let identities = filter_identities_for_user(all_identities, &username);
-    let from_email = identities
-        .iter()
-        .find(|i| i.id.as_str() == form.identity_id)
-        .map(|i| i.email.as_str())
-        .unwrap_or(&username);
+    Ok(submit_composer(&client, &username, &session, form, ComposeAction::Draft).await)
+}
 
+enum ComposeAction {
+    Send,
+    Draft,
+}
+
+async fn submit_composer(
+    client: &jmap_client::client::Client,
+    username: &str,
+    session: &Session,
+    form: ComposeFormData,
+    action: ComposeAction,
+) -> Response {
+    // Keep the original editor and uploaded rows mounted on every failure.
+    match write_message(client, username, &form, action).await {
+        Ok(message) => {
+            push_flash(session, message).await;
+            empty_state_with_flash()
+        }
+        Err(error) => keep_view_with_error(session, error.to_string()).await,
+    }
+}
+
+async fn write_message(
+    client: &jmap_client::client::Client,
+    username: &str,
+    form: &ComposeFormData,
+    action: ComposeAction,
+) -> std::result::Result<FlashMessage, MissiveError> {
+    let attachments = build_attachments_from_form(form)?;
+    let identities = filter_identities_for_user(jmap::fetch_identities(client).await?, username);
+    let identity = identities
+        .iter()
+        .find(|i| i.id.as_str() == form.identity_id);
+    let from_email = match identity {
+        Some(identity) => identity.email.as_str(),
+        None if matches!(action, ComposeAction::Draft) => username,
+        None => {
+            return Err(MissiveError::Jmap(JmapErrorKind::SubmissionFailed {
+                message: "Invalid sending identity".into(),
+            }));
+        }
+    };
     let threading = jmap::ThreadingHeaders {
         in_reply_to: Some(form.in_reply_to.as_str()).filter(|s| !s.is_empty()),
         references: Some(form.references_header.as_str()).filter(|s| !s.is_empty()),
     };
-    let attachments = build_attachments_from_form(&form);
-    debug!("save_draft: {} attachment(s) from form", attachments.len());
-    for att in &attachments {
-        debug!(
-            "save_draft: attachment blob_id={}, name={}, type={}",
-            att.blob_id, att.name, att.content_type
-        );
-    }
     let body_html = sanitized_body_html(&form.body_html);
     let content = jmap::EmailContent {
         from_email,
@@ -343,21 +304,19 @@ pub async fn save_draft(
         threading: &threading,
         attachments,
     };
-    match jmap::save_draft(&client, &content).await {
-        Ok(()) => {
-            push_flash(&session, FlashMessage::success("Draft saved")).await;
-            Ok(empty_state_with_flash())
+    match action {
+        ComposeAction::Draft => {
+            jmap::save_draft(client, &content).await?;
+            Ok(FlashMessage::success("Draft saved"))
         }
-        Err(e) => {
-            error!("save_draft failed: {e}");
-            push_flash(&session, FlashMessage::error(e.to_string())).await;
-            Ok(HtmlTemplate::page(ComposeFormTemplate {
-                identities,
-                form,
-                title: "New Message".to_string(),
-            })
-            .with_hx_trigger("flashUpdated")
-            .into_response())
+        ComposeAction::Send => {
+            let id = IdentityId::from(form.identity_id.as_str());
+            match jmap::send_email(client, &id, &content).await? {
+                jmap::SubmissionOutcome::Sent => Ok(FlashMessage::success("Message sent")),
+                jmap::SubmissionOutcome::SentButFilingUnconfirmed => Ok(FlashMessage::warning(
+                    "Message sent. Could not confirm filing in Sent. Do not resend.",
+                )),
+            }
         }
     }
 }
@@ -382,6 +341,7 @@ pub async fn delete_email(
         &trash_id,
     )
     .await
+    .and_then(jmap::MutationOutcome::require_all)
     {
         return Ok(keep_view_with_error(&session, error.to_string()).await);
     }
@@ -395,17 +355,7 @@ pub async fn delete_email(
 
     // Primary response replaces the detail pane (hx-target="#email-detail-pane").
     // OOB swap removes the deleted email's row from the list.
-    let html = format!(
-        "<div class=\"flex items-center justify-center h-full text-sm text-gray-400\">\
-            Select an email to read\
-         </div>\
-         <li id=\"email-row-{id}\" hx-swap-oob=\"delete\"></li>"
-    );
-
-    Ok(Response::builder()
-        .header("Content-Type", "text/html")
-        .header("HX-Trigger", "flashUpdated, mailboxesUpdated")
-        .body(Body::from(html))?)
+    changed_rows(std::slice::from_ref(&id))
 }
 
 #[derive(Deserialize)]
@@ -420,20 +370,12 @@ pub async fn archive_email(
 ) -> std::result::Result<impl IntoResponse, MissiveError> {
     trace!("archive_email: id={id}");
     let archive_id = jmap::find_mailbox_by_role(&client, "archive").await?;
-    jmap::move_email(&client, &id, &params.mailbox_id, &archive_id).await?;
+    if let Err(error) = jmap::move_email(&client, &id, &params.mailbox_id, &archive_id).await {
+        return Ok(keep_view_with_error(&session, error.to_string()).await);
+    }
     push_flash(&session, FlashMessage::success("Email archived")).await;
 
-    let html = format!(
-        "<div class=\"flex items-center justify-center h-full text-sm text-gray-400\">\
-            Select an email to read\
-         </div>\
-         <li id=\"email-row-{id}\" hx-swap-oob=\"delete\"></li>"
-    );
-
-    Ok(Response::builder()
-        .header("Content-Type", "text/html")
-        .header("HX-Trigger", "flashUpdated, mailboxesUpdated")
-        .body(Body::from(html))?)
+    changed_rows(std::slice::from_ref(&id))
 }
 
 #[derive(Deserialize)]
@@ -448,20 +390,12 @@ pub async fn spam_email(
 ) -> std::result::Result<impl IntoResponse, MissiveError> {
     trace!("spam_email: id={id}");
     let junk_id = jmap::find_mailbox_by_role(&client, "junk").await?;
-    jmap::move_email(&client, &id, &params.mailbox_id, &junk_id).await?;
+    if let Err(error) = jmap::move_email(&client, &id, &params.mailbox_id, &junk_id).await {
+        return Ok(keep_view_with_error(&session, error.to_string()).await);
+    }
     push_flash(&session, FlashMessage::success("Moved to spam")).await;
 
-    let html = format!(
-        "<div class=\"flex items-center justify-center h-full text-sm text-gray-400\">\
-            Select an email to read\
-         </div>\
-         <li id=\"email-row-{id}\" hx-swap-oob=\"delete\"></li>"
-    );
-
-    Ok(Response::builder()
-        .header("Content-Type", "text/html")
-        .header("HX-Trigger", "flashUpdated, mailboxesUpdated")
-        .body(Body::from(html))?)
+    changed_rows(std::slice::from_ref(&id))
 }
 
 pub async fn unspam_email(
@@ -471,20 +405,12 @@ pub async fn unspam_email(
 ) -> std::result::Result<impl IntoResponse, MissiveError> {
     trace!("unspam_email: id={id}");
     let inbox_id = jmap::find_mailbox_by_role(&client, "inbox").await?;
-    jmap::move_email(&client, &id, &params.mailbox_id, &inbox_id).await?;
+    if let Err(error) = jmap::move_email(&client, &id, &params.mailbox_id, &inbox_id).await {
+        return Ok(keep_view_with_error(&session, error.to_string()).await);
+    }
     push_flash(&session, FlashMessage::success("Moved to inbox")).await;
 
-    let html = format!(
-        "<div class=\"flex items-center justify-center h-full text-sm text-gray-400\">\
-            Select an email to read\
-         </div>\
-         <li id=\"email-row-{id}\" hx-swap-oob=\"delete\"></li>"
-    );
-
-    Ok(Response::builder()
-        .header("Content-Type", "text/html")
-        .header("HX-Trigger", "flashUpdated, mailboxesUpdated")
-        .body(Body::from(html))?)
+    changed_rows(std::slice::from_ref(&id))
 }
 
 #[derive(Deserialize)]
@@ -499,20 +425,14 @@ pub async fn move_email(
     Form(params): Form<MoveEmailForm>,
 ) -> std::result::Result<impl IntoResponse, MissiveError> {
     trace!("move_email: id={id} to={}", params.target_mailbox_id);
-    jmap::move_email(&client, &id, &params.mailbox_id, &params.target_mailbox_id).await?;
+    if let Err(error) =
+        jmap::move_email(&client, &id, &params.mailbox_id, &params.target_mailbox_id).await
+    {
+        return Ok(keep_view_with_error(&session, error.to_string()).await);
+    }
     push_flash(&session, FlashMessage::success("Email moved")).await;
 
-    let html = format!(
-        "<div class=\"flex items-center justify-center h-full text-sm text-gray-400\">\
-            Select an email to read\
-         </div>\
-         <li id=\"email-row-{id}\" hx-swap-oob=\"delete\"></li>"
-    );
-
-    Ok(Response::builder()
-        .header("Content-Type", "text/html")
-        .header("HX-Trigger", "flashUpdated, mailboxesUpdated")
-        .body(Body::from(html))?)
+    changed_rows(std::slice::from_ref(&id))
 }
 
 #[derive(Deserialize)]
@@ -533,7 +453,9 @@ pub async fn toggle_flag(
     Form(params): Form<ToggleFlagParams>,
 ) -> std::result::Result<impl IntoResponse, MissiveError> {
     trace!("toggle_flag: id={id}, flagged={}", params.flagged);
-    jmap::toggle_email_flagged(&client, &id, params.flagged).await?;
+    if let Err(error) = jmap::toggle_email_flagged(&client, &id, params.flagged).await {
+        return Ok(keep_view_with_error(&session, error.to_string()).await);
+    }
     let label = if params.flagged {
         "Starred"
     } else {
@@ -544,7 +466,8 @@ pub async fn toggle_flag(
         email_id: id,
         is_flagged: params.flagged,
     })
-    .with_hx_trigger("flashUpdated"))
+    .with_hx_trigger("flashUpdated")
+    .into_response())
 }
 
 pub async fn mark_unread(
@@ -552,7 +475,9 @@ pub async fn mark_unread(
     Path(id): Path<EmailId>,
 ) -> std::result::Result<impl IntoResponse, MissiveError> {
     trace!("mark_unread: id={id}");
-    jmap::mark_email_unread(&client, &id).await?;
+    if let Err(error) = jmap::mark_email_unread(&client, &id).await {
+        return Ok(keep_view_with_error(&session, error.to_string()).await);
+    }
     push_flash(&session, FlashMessage::success("Marked as unread")).await;
     Ok(Response::builder()
         .header("Content-Type", "text/html")
@@ -628,24 +553,32 @@ fn format_forwarded_body_html(email: &EmailDetail) -> String {
     )
 }
 
-fn build_attachments_from_form(form: &ComposeFormData) -> Vec<jmap::UploadedAttachment> {
+fn build_attachments_from_form(
+    form: &ComposeFormData,
+) -> std::result::Result<Vec<jmap::UploadedAttachment>, MissiveError> {
     if form.attachments_json.trim().is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
-    match serde_json::from_str::<Vec<AttachmentJson>>(&form.attachments_json) {
-        Ok(items) => items
-            .into_iter()
-            .map(|a| jmap::UploadedAttachment {
-                blob_id: BlobId::from(a.blob_id.as_str()),
-                name: a.name,
-                content_type: a.content_type,
+    let invalid = || {
+        MissiveError::Jmap(JmapErrorKind::Unknown {
+            message: "Invalid attachment information. Remove and reattach the file.".into(),
+        })
+    };
+    let items: Vec<AttachmentJson> =
+        serde_json::from_str(&form.attachments_json).map_err(|_| invalid())?;
+    items
+        .into_iter()
+        .map(|item| {
+            if item.blob_id.trim().is_empty() {
+                return Err(invalid());
+            }
+            Ok(jmap::UploadedAttachment {
+                blob_id: BlobId::from(item.blob_id),
+                name: item.name,
+                content_type: item.content_type,
             })
-            .collect(),
-        Err(e) => {
-            error!("Failed to parse attachments_json: {e}");
-            Vec::new()
-        }
-    }
+        })
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -846,88 +779,136 @@ pub async fn bulk_action(
         "bulk_action: action={}, mailbox={}",
         form.action, form.mailbox_id
     );
+    let mut seen = std::collections::HashSet::new();
     let ids: Vec<EmailId> = form
         .email_ids
         .split(',')
         .map(|s| s.trim())
-        .filter(|s| !s.is_empty())
+        .filter(|s| !s.is_empty() && seen.insert(*s))
         .map(EmailId::from)
         .collect();
 
     if ids.is_empty() {
-        push_flash(&session, FlashMessage::error("No emails selected")).await;
-        return Ok(empty_state_with_flash());
+        return Ok(keep_view_with_error(&session, "No emails selected").await);
     }
 
-    let count = ids.len();
-    let flash_msg = match form.action.as_str() {
+    let result = apply_bulk_action(&client, &form.action, &ids, &form.mailbox_id).await;
+    let (outcome, label) = match result {
+        Ok(result) => result,
+        Err(error) => return Ok(keep_view_with_error(&session, error.to_string()).await),
+    };
+    let flash = bulk_feedback(&outcome, label);
+    if outcome.confirmed.is_empty() {
+        return Ok(keep_view_with_error(&session, flash.message).await);
+    }
+    push_flash(&session, flash).await;
+    let remove = matches!(form.action.as_str(), "delete" | "archive" | "spam");
+    changed_rows(if remove { &outcome.confirmed } else { &[] })
+}
+
+async fn apply_bulk_action(
+    client: &jmap_client::client::Client,
+    action: &str,
+    ids: &[EmailId],
+    source: &MailboxId,
+) -> std::result::Result<(jmap::MutationOutcome, &'static str), MissiveError> {
+    let result = match action {
         "delete" => {
-            let trash_id = jmap::find_mailbox_by_role(&client, "trash").await?;
-            if let Err(error) =
-                jmap::delete_emails(&client, &ids, &form.mailbox_id, &trash_id).await
-            {
-                return Ok(keep_view_with_error(&session, error.to_string()).await);
-            }
-            if form.mailbox_id == trash_id {
-                format!("{count} emails permanently deleted")
+            let trash = jmap::find_mailbox_by_role(client, "trash").await?;
+            let label = if *source == trash {
+                "permanently deleted"
             } else {
-                format!("{count} emails moved to trash")
-            }
+                "moved to trash"
+            };
+            (
+                jmap::delete_emails(client, ids, source, &trash).await?,
+                label,
+            )
         }
-        "archive" => {
-            let archive_id = jmap::find_mailbox_by_role(&client, "archive").await?;
-            jmap::bulk_move_emails(&client, &ids, &form.mailbox_id, &archive_id).await?;
-            format!("{count} emails archived")
+        "archive" | "spam" => {
+            let (role, label) = if action == "archive" {
+                ("archive", "archived")
+            } else {
+                ("junk", "marked as spam")
+            };
+            let target = jmap::find_mailbox_by_role(client, role).await?;
+            (
+                jmap::bulk_move_emails(client, ids, source, &target).await?,
+                label,
+            )
         }
-        "spam" => {
-            let junk_id = jmap::find_mailbox_by_role(&client, "junk").await?;
-            jmap::bulk_move_emails(&client, &ids, &form.mailbox_id, &junk_id).await?;
-            format!("{count} emails marked as spam")
-        }
-        "read" => {
-            jmap::bulk_set_keyword(&client, &ids, "$seen", true).await?;
-            format!("{count} emails marked as read")
-        }
-        "unread" => {
-            jmap::bulk_set_keyword(&client, &ids, "$seen", false).await?;
-            format!("{count} emails marked as unread")
-        }
-        "flag" => {
-            jmap::bulk_set_keyword(&client, &ids, "$flagged", true).await?;
-            format!("{count} emails starred")
-        }
-        "unflag" => {
-            jmap::bulk_set_keyword(&client, &ids, "$flagged", false).await?;
-            format!("{count} emails unstarred")
-        }
+        "read" => (
+            jmap::bulk_set_keyword(client, ids, "$seen", true).await?,
+            "marked as read",
+        ),
+        "unread" => (
+            jmap::bulk_set_keyword(client, ids, "$seen", false).await?,
+            "marked as unread",
+        ),
+        "flag" => (
+            jmap::bulk_set_keyword(client, ids, "$flagged", true).await?,
+            "starred",
+        ),
+        "unflag" => (
+            jmap::bulk_set_keyword(client, ids, "$flagged", false).await?,
+            "unstarred",
+        ),
         _ => {
-            push_flash(&session, FlashMessage::error("Unknown action")).await;
-            return Ok(empty_state_with_flash());
+            return Err(MissiveError::Jmap(JmapErrorKind::Unknown {
+                message: "Unknown action".into(),
+            }));
         }
     };
+    Ok(result)
+}
 
-    push_flash(&session, FlashMessage::success(flash_msg)).await;
-
-    // Build OOB deletes for move/delete actions (not for keyword-only actions)
-    let oob_deletes: String = match form.action.as_str() {
-        "delete" | "archive" | "spam" => ids
-            .iter()
-            .map(|id| format!("<li id=\"email-row-{id}\" hx-swap-oob=\"delete\"></li>"))
-            .collect(),
-        _ => String::new(),
+fn bulk_feedback(outcome: &jmap::MutationOutcome, label: &str) -> FlashMessage {
+    let count = outcome.confirmed.len();
+    let noun = if count == 1 { "email" } else { "emails" };
+    if outcome.failed.is_empty() {
+        return FlashMessage::success(format!("{count} {noun} {label}"));
+    }
+    let confirmed = outcome
+        .confirmed
+        .iter()
+        .map(EmailId::as_str)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let successes = if confirmed.is_empty() {
+        String::new()
+    } else {
+        format!("{count} {noun} {label} ({confirmed}). ")
     };
+    let failures = outcome
+        .failed
+        .iter()
+        .map(|(id, _)| id.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    FlashMessage::error(format!(
+        "{successes}Could not confirm changes to {failures}."
+    ))
+}
 
-    let html = format!(
-        "<div class=\"flex items-center justify-center h-full text-sm text-gray-400\">\
-            Select an email to read\
-         </div>{oob_deletes}"
-    );
+#[derive(Template)]
+#[template(
+    source = r#"<div class="flex items-center justify-center h-full text-sm text-gray-400">Select an email to read</div>
+{% for id in ids %}<li id="email-row-{{ id }}" hx-swap-oob="delete"></li>{% endfor %}"#,
+    ext = "html"
+)]
+struct ChangedRows<'a> {
+    ids: &'a [EmailId],
+}
 
+fn changed_rows(ids: &[EmailId]) -> std::result::Result<Response, MissiveError> {
+    let html = ChangedRows { ids }
+        .render()
+        .map_err(|e| MissiveError::HttpResponse(e.to_string()))?;
     Ok(Response::builder()
         .header("Content-Type", "text/html")
         .header("HX-Trigger", "flashUpdated, mailboxesUpdated")
-        .body(Body::from(html))?
-        .into_response())
+        .header("HX-Trigger-After-Swap", "bulkSelectionChanged")
+        .body(Body::from(html))?)
 }
 
 pub async fn get_flash(
@@ -1120,15 +1101,99 @@ mod tests {
         assert!(result.is_some_and(|html| html.contains("<p>Hello</p>")));
     }
 
+    #[tokio::test]
+    async fn rejected_draft_and_submission_preserve_editor_and_uploads()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        use crate::jmap::mail_tests::{email_created, mailboxes, mock_server};
+        use serde_json::json;
+        let identities = json!([["Identity/get",{"state":"s","list":[{"id":"id","name":"Test","email":"a@example.org"}],"notFound":[]},"s0"]]);
+        for (action, responses) in [
+            (
+                ComposeAction::Draft,
+                vec![
+                    identities.clone(),
+                    mailboxes(),
+                    json!([["Email/set",{"notCreated":{"c0":{"type":"overQuota"}}},"s0"]]),
+                ],
+            ),
+            (
+                ComposeAction::Send,
+                vec![
+                    identities,
+                    mailboxes(),
+                    email_created(),
+                    json!([["error",{"type":"forbidden"},"s0"]]),
+                ],
+            ),
+        ] {
+            let (client, mut calls) = mock_server(responses).await?;
+            let session = Session::new(
+                None,
+                Arc::new(acton_service::session::MemoryStore::default()),
+                None,
+            );
+            let form = ComposeFormData {
+                to: "b@example.org".into(),
+                identity_id: "id".into(),
+                body: "Keep this text".into(),
+                attachments_json:
+                    r#"[{"blob_id":"blob1","name":"report.pdf","content_type":"application/pdf"}]"#
+                        .into(),
+                ..Default::default()
+            };
+            let sending = matches!(action, ComposeAction::Send);
+            let response = submit_composer(&client, "a@example.org", &session, form, action).await;
+            assert_eq!(response.headers()["HX-Reswap"], "none");
+            assert_eq!(response.headers()["HX-Trigger"], "flashUpdated");
+            assert_eq!(calls.try_recv()?[0], "Identity/get");
+            assert_eq!(calls.try_recv()?[0], "Mailbox/get");
+            let create = calls.try_recv()?;
+            assert_eq!(create[0], "Email/set");
+            assert_eq!(
+                create[1]["create"]["c0"]["attachments"][0]["blobId"],
+                "blob1"
+            );
+            if sending {
+                assert_eq!(calls.try_recv()?[0], "EmailSubmission/set");
+            }
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn partially_successful_move_only_removes_confirmed_rows()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let outcome = jmap::MutationOutcome {
+            confirmed: vec![EmailId::from("first")],
+            failed: vec![(
+                EmailId::from("second"),
+                MissiveError::Jmap(JmapErrorKind::NoRecipient),
+            )],
+        };
+        let feedback = bulk_feedback(&outcome, "archived");
+        assert!(feedback.message.contains("1 email archived (first)"));
+        assert!(feedback.message.contains("second"));
+        let response = changed_rows(&outcome.confirmed)?;
+        assert_eq!(
+            response.headers()["HX-Trigger-After-Swap"],
+            "bulkSelectionChanged"
+        );
+        let body = axum::body::to_bytes(response.into_body(), 4096).await?;
+        let html = std::str::from_utf8(&body)?;
+        assert!(html.contains("email-row-first"));
+        assert!(!html.contains("email-row-second"));
+        Ok(())
+    }
+
     // --- build_attachments_from_form ---
 
     #[test]
-    fn build_attachments_from_form_parses_json() {
+    fn build_attachments_from_form_parses_json() -> std::result::Result<(), MissiveError> {
         let form = ComposeFormData {
             attachments_json: r#"[{"blob_id":"blob-1","name":"file1.pdf","content_type":"application/pdf"},{"blob_id":"blob-2","name":"file2.png","content_type":"image/png"}]"#.to_string(),
             ..Default::default()
         };
-        let attachments = build_attachments_from_form(&form);
+        let attachments = build_attachments_from_form(&form)?;
         assert_eq!(attachments.len(), 2);
         assert_eq!(attachments[0].blob_id.as_str(), "blob-1");
         assert_eq!(attachments[0].name, "file1.pdf");
@@ -1136,33 +1201,35 @@ mod tests {
         assert_eq!(attachments[1].blob_id.as_str(), "blob-2");
         assert_eq!(attachments[1].name, "file2.png");
         assert_eq!(attachments[1].content_type, "image/png");
+        Ok(())
     }
 
     #[test]
-    fn build_attachments_from_form_empty() {
+    fn build_attachments_from_form_empty() -> std::result::Result<(), MissiveError> {
         let form = ComposeFormData::default();
-        let attachments = build_attachments_from_form(&form);
+        let attachments = build_attachments_from_form(&form)?;
         assert!(attachments.is_empty());
+        Ok(())
     }
 
     #[test]
-    fn build_attachments_from_form_empty_json_array() {
+    fn build_attachments_from_form_empty_json_array() -> std::result::Result<(), MissiveError> {
         let form = ComposeFormData {
             attachments_json: "[]".to_string(),
             ..Default::default()
         };
-        let attachments = build_attachments_from_form(&form);
+        let attachments = build_attachments_from_form(&form)?;
         assert!(attachments.is_empty());
+        Ok(())
     }
 
     #[test]
-    fn build_attachments_from_form_invalid_json_returns_empty() {
+    fn build_attachments_from_form_rejects_invalid_json() {
         let form = ComposeFormData {
             attachments_json: "not valid json".to_string(),
             ..Default::default()
         };
-        let attachments = build_attachments_from_form(&form);
-        assert!(attachments.is_empty());
+        assert!(build_attachments_from_form(&form).is_err());
     }
 
     // --- ComposeFormData deserialization with attachments_json ---
@@ -1174,7 +1241,7 @@ mod tests {
         let encoded_json = serde_urlencoded::to_string([("attachments_json", json)])?;
         let form_data = format!("to=test%40example.com&subject=Hello&{encoded_json}");
         let form: ComposeFormData = serde_urlencoded::from_str(&form_data)?;
-        let attachments = build_attachments_from_form(&form);
+        let attachments = build_attachments_from_form(&form)?;
         assert_eq!(attachments.len(), 2);
         assert_eq!(attachments[0].blob_id.as_str(), "blob-1");
         assert_eq!(attachments[0].name, "file1.pdf");
@@ -1185,11 +1252,11 @@ mod tests {
 
     #[test]
     fn compose_form_data_deserializes_no_attachments()
-    -> std::result::Result<(), serde_urlencoded::de::Error> {
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
         let form_data = "to=test%40example.com&subject=Hello";
         let form: ComposeFormData = serde_urlencoded::from_str(form_data)?;
         assert!(form.attachments_json.is_empty());
-        let attachments = build_attachments_from_form(&form);
+        let attachments = build_attachments_from_form(&form)?;
         assert!(attachments.is_empty());
         Ok(())
     }

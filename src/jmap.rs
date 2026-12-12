@@ -737,23 +737,38 @@ pub async fn save_draft(client: &Client, content: &EmailContent<'_>) -> Result<(
         email.attachment(build_attachment_body_part(att));
     }
 
-    request.send_set_email().await.map_err(|e| {
-        error!("JMAP save draft error: {e}");
-        MissiveError::Jmap(JmapErrorKind::QueryFailed {
-            method: "Email/set".to_string(),
-            message: e.to_string(),
-        })
-    })?;
-
-    trace!("Draft saved successfully");
+    let response = request.send_set_email().await.map_err(email_set_error)?;
+    created_email_id(response)?;
     Ok(())
+}
+
+fn created_email_id(
+    mut response: jmap_client::core::response::EmailSetResponse,
+) -> Result<String, MissiveError> {
+    let email = response.created("c0").map_err(email_set_error)?;
+    email
+        .id()
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            MissiveError::Jmap(JmapErrorKind::QueryFailed {
+                method: "Email/set".into(),
+                message: "Created email has no ID".into(),
+            })
+        })
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum SubmissionOutcome {
+    Sent,
+    SentButFilingUnconfirmed,
 }
 
 pub async fn send_email(
     client: &Client,
     identity_id: &IdentityId,
     content: &EmailContent<'_>,
-) -> Result<(), MissiveError> {
+) -> Result<SubmissionOutcome, MissiveError> {
     let to_addrs = parse_address_list(content.to);
     if to_addrs.is_empty() {
         return Err(MissiveError::Jmap(JmapErrorKind::NoRecipient));
@@ -821,27 +836,8 @@ pub async fn send_email(
         email.attachment(build_attachment_body_part(att));
     }
 
-    let mut response = request.send_set_email().await.map_err(|e| {
-        error!("JMAP Email/set error: {e}");
-        MissiveError::Jmap(JmapErrorKind::QueryFailed {
-            method: "Email/set".to_string(),
-            message: e.to_string(),
-        })
-    })?;
-
-    let created_email = response.created("c0").map_err(|e| {
-        MissiveError::Jmap(JmapErrorKind::SubmissionFailed {
-            message: e.to_string(),
-        })
-    })?;
-    let email_id = created_email
-        .id()
-        .ok_or_else(|| {
-            MissiveError::Jmap(JmapErrorKind::SubmissionFailed {
-                message: "Created email has no ID".to_string(),
-            })
-        })?
-        .to_string();
+    let response = request.send_set_email().await.map_err(email_set_error)?;
+    let email_id = created_email_id(response)?;
 
     // Step 2: Submit via EmailSubmission/set with onSuccessUpdateEmail
     // to move the email from Drafts to Sent (and Inbox if self-addressed)
@@ -883,47 +879,56 @@ pub async fn send_email(
             })?;
         on_success.mailbox_id(&inbox_id, true);
     }
-    request.send().await.map_err(|e| {
-        error!("JMAP EmailSubmission/set error: {e}");
-        MissiveError::Jmap(JmapErrorKind::SubmissionFailed {
-            message: e.to_string(),
+    // onSuccessUpdateEmail produces a second method response. The first
+    // confirms submission. A failed filing must not prompt another send.
+    let missing = || {
+        MissiveError::Jmap(JmapErrorKind::Unknown {
+            message: "Server did not confirm submission. Check Sent before retrying.".into(),
         })
-    })?;
-
-    trace!("Email sent successfully");
-    Ok(())
+    };
+    let submission_error = |error: jmap_client::Error| match error {
+        jmap_client::Error::Method(_) | jmap_client::Error::Set(_) => {
+            MissiveError::Jmap(JmapErrorKind::SubmissionFailed {
+                message: error.to_string(),
+            })
+        }
+        // A lost or malformed response is not proof of a rejection.
+        _ => missing(),
+    };
+    let response = request.send().await.map_err(submission_error)?;
+    let mut methods = response.unwrap_method_responses().into_iter();
+    let mut submission = methods
+        .next()
+        .ok_or_else(missing)?
+        .unwrap_set_email_submission()
+        .map_err(submission_error)?;
+    let created = submission.created("c0").map_err(submission_error)?;
+    if created.id().is_none_or(str::is_empty) {
+        return Err(missing());
+    }
+    let filed = methods.next().is_some_and(|method| {
+        method
+            .unwrap_set_email()
+            .and_then(|mut result| result.updated(&email_id))
+            .is_ok()
+    });
+    Ok(if filed {
+        SubmissionOutcome::Sent
+    } else {
+        SubmissionOutcome::SentButFilingUnconfirmed
+    })
 }
 
 pub async fn mark_email_read(client: &Client, email_id: &EmailId) -> Result<(), MissiveError> {
-    let mut request = client.build();
-    request
-        .set_email()
-        .update(email_id.as_str())
-        .keyword("$seen", true);
-    request.send_set_email().await.map_err(|e| {
-        error!("JMAP Email/set keyword update error: {e}");
-        MissiveError::Jmap(JmapErrorKind::QueryFailed {
-            method: "Email/set".to_string(),
-            message: e.to_string(),
-        })
-    })?;
-    Ok(())
+    bulk_set_keyword(client, std::slice::from_ref(email_id), "$seen", true)
+        .await?
+        .require_all()
 }
 
 pub async fn mark_email_unread(client: &Client, email_id: &EmailId) -> Result<(), MissiveError> {
-    let mut request = client.build();
-    request
-        .set_email()
-        .update(email_id.as_str())
-        .keyword("$seen", false);
-    request.send_set_email().await.map_err(|e| {
-        error!("JMAP Email/set keyword update error: {e}");
-        MissiveError::Jmap(JmapErrorKind::QueryFailed {
-            method: "Email/set".to_string(),
-            message: e.to_string(),
-        })
-    })?;
-    Ok(())
+    bulk_set_keyword(client, std::slice::from_ref(email_id), "$seen", false)
+        .await?
+        .require_all()
 }
 
 pub async fn toggle_email_flagged(
@@ -931,19 +936,44 @@ pub async fn toggle_email_flagged(
     email_id: &EmailId,
     flagged: bool,
 ) -> Result<(), MissiveError> {
-    let mut request = client.build();
-    request
-        .set_email()
-        .update(email_id.as_str())
-        .keyword("$flagged", flagged);
-    request.send_set_email().await.map_err(|e| {
-        error!("JMAP Email/set keyword update error: {e}");
-        MissiveError::Jmap(JmapErrorKind::QueryFailed {
-            method: "Email/set".to_string(),
-            message: e.to_string(),
-        })
-    })?;
-    Ok(())
+    bulk_set_keyword(client, std::slice::from_ref(email_id), "$flagged", flagged)
+        .await?
+        .require_all()
+}
+
+/// JMAP may accept some objects in a batch while rejecting others.
+#[derive(Debug, Default)]
+#[must_use]
+pub struct MutationOutcome {
+    pub confirmed: Vec<EmailId>,
+    pub failed: Vec<(EmailId, MissiveError)>,
+}
+
+impl MutationOutcome {
+    fn collect(ids: &[EmailId], mut check: impl FnMut(&str) -> jmap_client::Result<()>) -> Self {
+        let mut outcome = Self::default();
+        for id in ids {
+            match check(id.as_str()) {
+                Ok(()) => outcome.confirmed.push(id.clone()),
+                Err(error) => outcome.failed.push((id.clone(), email_set_error(error))),
+            }
+        }
+        outcome
+    }
+
+    fn updates(
+        ids: &[EmailId],
+        mut response: jmap_client::core::response::EmailSetResponse,
+    ) -> Self {
+        Self::collect(ids, |id| response.updated(id).map(|_| ()))
+    }
+
+    pub fn require_all(self) -> Result<(), MissiveError> {
+        match self.failed.into_iter().next() {
+            Some((_, error)) => Err(error),
+            None => Ok(()),
+        }
+    }
 }
 
 fn email_set_error(error: jmap_client::Error) -> MissiveError {
@@ -960,7 +990,7 @@ pub async fn delete_emails(
     ids: &[EmailId],
     source: &MailboxId,
     trash: &MailboxId,
-) -> Result<(), MissiveError> {
+) -> Result<MutationOutcome, MissiveError> {
     let mut read = client.build();
     read.get_email()
         .ids(ids.iter().map(EmailId::as_str))
@@ -1000,14 +1030,11 @@ pub async fn delete_emails(
         }
     }
     let mut result = write.send_set_email().await.map_err(email_set_error)?;
-    for id in ids {
-        if source == trash {
-            result.destroyed(id.as_str()).map_err(email_set_error)?;
-        } else {
-            result.updated(id.as_str()).map_err(email_set_error)?;
-        }
-    }
-    Ok(())
+    Ok(if source == trash {
+        MutationOutcome::collect(ids, |id| result.destroyed(id))
+    } else {
+        MutationOutcome::updates(ids, result)
+    })
 }
 
 pub async fn find_mailbox_by_role(client: &Client, role: &str) -> Result<MailboxId, MissiveError> {
@@ -1029,22 +1056,14 @@ pub async fn move_email(
     from_mailbox_id: &MailboxId,
     to_mailbox_id: &MailboxId,
 ) -> Result<(), MissiveError> {
-    trace!("Moving email {email_id} from {from_mailbox_id} to {to_mailbox_id}");
-    let mut request = client.build();
-    request
-        .set_email()
-        .update(email_id.as_str())
-        .mailbox_id(from_mailbox_id.as_str(), false)
-        .mailbox_id(to_mailbox_id.as_str(), true);
-    request.send_set_email().await.map_err(|e| {
-        error!("JMAP Email/set move error: {e}");
-        MissiveError::Jmap(JmapErrorKind::QueryFailed {
-            method: "Email/set".to_string(),
-            message: e.to_string(),
-        })
-    })?;
-    trace!("Email moved successfully: id={email_id}");
-    Ok(())
+    bulk_move_emails(
+        client,
+        std::slice::from_ref(email_id),
+        from_mailbox_id,
+        to_mailbox_id,
+    )
+    .await?
+    .require_all()
 }
 
 pub async fn bulk_move_emails(
@@ -1052,7 +1071,7 @@ pub async fn bulk_move_emails(
     email_ids: &[EmailId],
     from_mailbox_id: &MailboxId,
     to_mailbox_id: &MailboxId,
-) -> Result<(), MissiveError> {
+) -> Result<MutationOutcome, MissiveError> {
     trace!(
         "Bulk moving {} emails from {from_mailbox_id} to {to_mailbox_id}",
         email_ids.len()
@@ -1065,15 +1084,8 @@ pub async fn bulk_move_emails(
             .mailbox_id(from_mailbox_id.as_str(), false)
             .mailbox_id(to_mailbox_id.as_str(), true);
     }
-    request.send_set_email().await.map_err(|e| {
-        error!("JMAP bulk move error: {e}");
-        MissiveError::Jmap(JmapErrorKind::QueryFailed {
-            method: "Email/set".to_string(),
-            message: e.to_string(),
-        })
-    })?;
-    trace!("Bulk moved {} emails successfully", email_ids.len());
-    Ok(())
+    let response = request.send_set_email().await.map_err(email_set_error)?;
+    Ok(MutationOutcome::updates(email_ids, response))
 }
 
 pub async fn bulk_set_keyword(
@@ -1081,7 +1093,7 @@ pub async fn bulk_set_keyword(
     email_ids: &[EmailId],
     keyword: &str,
     value: bool,
-) -> Result<(), MissiveError> {
+) -> Result<MutationOutcome, MissiveError> {
     trace!(
         "Bulk setting keyword '{keyword}'={value} on {} emails",
         email_ids.len()
@@ -1091,18 +1103,8 @@ pub async fn bulk_set_keyword(
     for id in email_ids {
         set_req.update(id.as_str()).keyword(keyword, value);
     }
-    request.send_set_email().await.map_err(|e| {
-        error!("JMAP bulk keyword update error: {e}");
-        MissiveError::Jmap(JmapErrorKind::QueryFailed {
-            method: "Email/set".to_string(),
-            message: e.to_string(),
-        })
-    })?;
-    trace!(
-        "Bulk keyword update successful for {} emails",
-        email_ids.len()
-    );
-    Ok(())
+    let response = request.send_set_email().await.map_err(email_set_error)?;
+    Ok(MutationOutcome::updates(email_ids, response))
 }
 
 fn format_timestamp(ts: i64, now: DateTime<Local>) -> String {
@@ -1254,7 +1256,7 @@ pub async fn get_email_state(client: &Client) -> Result<String, MissiveError> {
 }
 
 #[cfg(test)]
-mod mail_tests;
+pub(crate) mod mail_tests;
 
 #[cfg(test)]
 mod tests {
