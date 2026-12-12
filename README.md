@@ -180,7 +180,7 @@ Place the file in any of these locations (highest priority first):
 
 Logging out closes that session’s event stream and removes its client, even if deleting the session record fails. Clients also expire after `session.expiry_secs` from login (default 86,400 seconds). If configured, `session.inactivity_timeout_secs` supplies the lifetime instead. Session metadata updates cannot extend this limit. With `expiry_secs = 0`, the browser uses a session cookie and the server retains the client for at most two weeks.
 
-**Redis** stores session metadata when you set `session.storage = "redis"` and provide a `redis_url`. Configure sticky routing for multiple instances so all requests for a session reach the process that authenticated it. A different instance will require a new login.
+**Redis 6.2 or newer** supports the [SET EXAT](https://redis.io/docs/latest/commands/set/) expiry option used by the session store. Missive stores session metadata in Redis when you set `session.storage = "redis"` and provide a `redis_url`. Configure sticky routing for multiple instances so all requests for a session reach the process that authenticated it. A different instance will require a new login.
 
 When upgrading, invalidate old Missive session records in Redis. Earlier versions stored mailbox passwords there. Review retained snapshots and rotate affected passwords.
 
