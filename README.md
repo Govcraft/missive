@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#license"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License: AGPL-3.0"></a>
+  <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="License: MIT OR Apache-2.0"></a>
   <img src="https://img.shields.io/badge/rust-2024_edition-orange" alt="Rust 2024 Edition">
   <img src="https://img.shields.io/badge/JMAP-RFC_8620-green" alt="JMAP RFC 8620">
 </p>
@@ -401,11 +401,6 @@ Contributions are welcome. To get started:
 
 ## License
 
-Missive is dual-licensed:
-
-- **[GNU Affero General Public License v3.0 (AGPL-3.0)](https://www.gnu.org/licenses/agpl-3.0.html)** -- free for open-source use, self-hosting, and modification
-- **Commercial license** -- available for organizations that need terms beyond AGPL-3.0, including bundling, OEM distribution, or proprietary modifications
-
-For commercial licensing inquiries, contact [Govcraft](https://govcraft.ai).
+You may use Missive under either the [MIT License](LICENSE-MIT) or the [Apache License 2.0](LICENSE-APACHE).
 
 Copyright (c) 2025-2026 Govcraft
