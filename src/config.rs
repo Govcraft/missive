@@ -6,6 +6,10 @@ fn default_page_size() -> usize {
     50
 }
 
+fn default_webhook_state_dir() -> std::path::PathBuf {
+    ".missive-webhooks".into()
+}
+
 fn default_ping_interval() -> u32 {
     60
 }
@@ -42,6 +46,8 @@ pub struct WebhookConfig {
     pub include_body: bool,
     #[serde(default = "default_ping_interval")]
     pub ping_interval: u32,
+    #[serde(default = "default_webhook_state_dir")]
+    pub state_dir: std::path::PathBuf,
 }
 
 #[cfg(test)]

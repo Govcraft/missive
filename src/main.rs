@@ -101,7 +101,7 @@ pub async fn serve(
 
     // Submit webhook worker if configured (between build and serve)
     if let Some(ref webhook_config) = config.custom.webhook {
-        info!("Webhook worker enabled, target: {}", webhook_config.url);
+        info!("Webhook worker enabled");
 
         if webhook_config.jmap_username.is_empty() || webhook_config.jmap_password.is_empty() {
             return Err(CliError::ConfigInvalid {

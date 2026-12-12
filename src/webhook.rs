@@ -195,254 +195,266 @@ fn webhook_email_properties(include_body: bool) -> Vec<email::Property> {
 // Async helpers
 // ---------------------------------------------------------------------------
 
+mod journal;
+
+use crate::jmap::EmailId;
+use journal::{Checkpoint, Journal, Kind};
+use std::collections::HashMap;
+
+const INITIAL_DELAY: Duration = Duration::from_secs(1);
+
+fn next_delay(delay: Duration) -> Duration {
+    (delay * 2).min(Duration::from_secs(60))
+}
+
+async fn wait_to_retry(delay: &mut Duration, error: anyhow::Error) {
+    warn!("webhook: {error}, retrying in {}s", delay.as_secs());
+    tokio::time::sleep(*delay).await;
+    *delay = next_delay(*delay);
+}
+
 async fn post_webhook(
-    client: &reqwest::Client,
-    url: &str,
-    payload: &WebhookEvent<'_>,
-    secret: Option<&str>,
+    http: &reqwest::Client,
+    config: &WebhookConfig,
+    key: &str,
+    body: &[u8],
 ) -> anyhow::Result<()> {
-    let body = serde_json::to_vec(payload)?;
-
-    let mut request = client
-        .post(url)
+    let mut request = http
+        .post(&config.url)
         .header("Content-Type", "application/json")
-        .body(body.clone());
+        .header("Idempotency-Key", key)
+        .body(body.to_vec());
 
-    if let Some(secret) = secret {
-        let signature = sign_payload(&body, secret);
-        request = request.header("X-Signature", signature);
+    if let Some(secret) = &config.secret {
+        request = request.header("X-Signature", sign_payload(body, secret));
     }
 
-    let response = request.send().await?;
-    let status = response.status();
-    if !status.is_success() {
-        let body_text = response.text().await.unwrap_or_default();
-        anyhow::bail!("webhook POST returned {status}: {body_text}");
-    }
-
+    let status = request
+        .send()
+        .await
+        .map_err(reqwest::Error::without_url)?
+        .status();
+    anyhow::ensure!(status.is_success(), "POST returned {status}");
     Ok(())
 }
 
-async fn get_initial_state(jmap: &Client) -> anyhow::Result<String> {
-    jmap::get_email_state(jmap)
-        .await
-        .map_err(|e| anyhow::anyhow!("failed to get initial JMAP state: {e}"))
+fn incoming(mailbox_ids: &[&str], keywords: &[&str], mailboxes: &[jmap::MailboxInfo]) -> bool {
+    if keywords.iter().any(|k| k.eq_ignore_ascii_case("$draft")) {
+        return false;
+    }
+    let mut inbox = false;
+    for mailbox in mailboxes {
+        if mailbox_ids.contains(&mailbox.id.as_str()) {
+            match mailbox.role.as_str() {
+                "inbox" => inbox = true,
+                "sent" | "drafts" => return false,
+                _ => {}
+            }
+        }
+    }
+    inbox
 }
 
-async fn fetch_and_post_emails(
-    jmap: &Client,
-    http: &reqwest::Client,
-    ids: &[String],
-    config: &WebhookConfig,
-    event: &'static str,
-) -> anyhow::Result<()> {
-    if ids.is_empty() {
-        return Ok(());
-    }
+type Emails = HashMap<EmailId, Email<Get>>;
 
-    let properties = webhook_email_properties(config.include_body);
+async fn fetch_emails(
+    jmap: &Client,
+    page: &Checkpoint,
+    include_body: bool,
+) -> anyhow::Result<Emails> {
+    let ids = page
+        .pending
+        .iter()
+        .filter(|d| d.kind != Kind::Deleted)
+        .map(|d| d.id.as_str())
+        .collect::<Vec<_>>();
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
 
     let mut request = jmap.build();
-    let get_request = request.get_email().ids(ids.iter().map(String::as_str));
-    get_request.properties(properties);
-    if config.include_body {
+    let get_request = request.get_email().ids(ids.iter().copied());
+    get_request.properties(webhook_email_properties(include_body));
+    if include_body {
         get_request.arguments().fetch_text_body_values(true);
     }
-
-    let response = request
-        .send_get_email()
-        .await
-        .map_err(|e| anyhow::anyhow!("failed to fetch emails: {e}"))?;
-
-    for email in response.list() {
-        let Some(payload) = email_to_webhook_payload(email, config.include_body, event) else {
-            warn!("webhook: skipping email with no ID");
-            continue;
-        };
-
-        let email_id = &payload.email_id;
-        let subject = payload.subject.as_deref().unwrap_or("(no subject)");
-        info!("webhook: posting {event} for {email_id} — {subject}");
-
-        if let Err(e) = post_webhook(
-            http,
-            &config.url,
-            &WebhookEvent::Full(&payload),
-            config.secret.as_deref(),
-        )
-        .await
-        {
-            error!("webhook: POST failed for {email_id}: {e}");
+    let mut response = request.send_get_email().await?;
+    let mut emails = Emails::new();
+    for email in response.take_list() {
+        let id = email
+            .id()
+            .ok_or_else(|| anyhow::anyhow!("Email/get returned a missing ID"))?;
+        emails.insert(EmailId::from(id), email);
+    }
+    for id in ids {
+        if !emails.contains_key(&EmailId::from(id)) {
+            anyhow::ensure!(
+                response.not_found().iter().any(|missing| missing == id),
+                "incomplete Email/get response"
+            );
+            warn!("webhook: email {id} no longer available in JMAP");
         }
     }
-
-    Ok(())
+    Ok(emails)
 }
 
-async fn post_deleted_emails(
+async fn deliver_page(
     http: &reqwest::Client,
-    ids: &[String],
     config: &WebhookConfig,
+    journal: &Journal,
+    page: &mut Checkpoint,
+    emails: &Emails,
 ) -> anyhow::Result<()> {
-    if ids.is_empty() {
-        return Ok(());
-    }
-
-    for email_id in ids {
-        let payload = DeletedPayload {
-            event: "email.deleted",
-            email_id: email_id.clone(),
+    while let Some(delivery) = page.pending.front() {
+        let event = delivery.kind.event();
+        let body = if delivery.kind == Kind::Deleted {
+            Some(serde_json::to_vec(&WebhookEvent::Deleted(
+                &DeletedPayload {
+                    event,
+                    email_id: delivery.id.to_string(),
+                },
+            ))?)
+        } else if let Some(email) = emails.get(&delivery.id) {
+            let payload = email_to_webhook_payload(email, config.include_body, event)
+                .ok_or_else(|| anyhow::anyhow!("missing email ID"))?;
+            Some(serde_json::to_vec(&WebhookEvent::Full(&payload))?)
+        } else {
+            // Email/get explicitly reported notFound. No body is retained on disk.
+            None
         };
-
-        info!("webhook: posting email.deleted for {email_id}");
-
-        if let Err(e) = post_webhook(
-            http,
-            &config.url,
-            &WebhookEvent::Deleted(&payload),
-            config.secret.as_deref(),
-        )
-        .await
-        {
-            error!("webhook: POST failed for deleted {email_id}: {e}");
+        if let Some(body) = body {
+            let key = journal.key(&page.state, delivery)?;
+            let mut delay = INITIAL_DELAY;
+            while let Err(error) = post_webhook(http, config, &key, &body).await {
+                wait_to_retry(&mut delay, error).await;
+            }
+        }
+        page.pending.pop_front();
+        // A failed disk write must retry the acknowledgement, not the POST.
+        let mut delay = INITIAL_DELAY;
+        while let Err(error) = journal.save(page).await {
+            wait_to_retry(&mut delay, error).await;
         }
     }
-
     Ok(())
 }
 
 async fn process_email_changes(
     jmap: &Client,
     http: &reqwest::Client,
-    since_state: &str,
     config: &WebhookConfig,
-) -> anyhow::Result<String> {
-    let mut changes = jmap
-        .email_changes(since_state, None)
-        .await
-        .map_err(|e| anyhow::anyhow!("email_changes failed: {e}"))?;
-
-    let created = changes.take_created();
-    let updated = changes.take_updated();
-    let destroyed = changes.take_destroyed();
-    let new_state = changes.take_new_state();
-
-    info!(
-        "webhook: changes since {since_state}: {} created, {} updated, {} destroyed → {new_state}",
-        created.len(),
-        updated.len(),
-        destroyed.len()
-    );
-
-    if !created.is_empty() {
-        info!(
-            "webhook: {} new email(s) since state {since_state}",
-            created.len()
-        );
-        fetch_and_post_emails(jmap, http, &created, config, "email.received").await?;
+    journal: &Journal,
+    page: &mut Checkpoint,
+) -> anyhow::Result<()> {
+    if !page.pending.is_empty() {
+        let emails = fetch_emails(jmap, page, config.include_body).await?;
+        deliver_page(http, config, journal, page, &emails).await?;
     }
-
-    if !updated.is_empty() {
-        info!(
-            "webhook: {} updated email(s) since state {since_state}",
-            updated.len()
-        );
-        fetch_and_post_emails(jmap, http, &updated, config, "email.updated").await?;
-    }
-
-    if !destroyed.is_empty() {
-        info!(
-            "webhook: {} deleted email(s) since state {since_state}",
-            destroyed.len()
-        );
-        post_deleted_emails(http, &destroyed, config).await?;
-    }
-
-    Ok(new_state)
-}
-
-// ---------------------------------------------------------------------------
-// Main worker task
-// ---------------------------------------------------------------------------
-
-pub async fn run_webhook_worker(jmap_url: JmapUrl, config: WebhookConfig) -> anyhow::Result<()> {
-    info!("webhook worker starting, target: {}", config.url);
-
-    let jmap = jmap::create_client(&jmap_url, &config.jmap_username, &config.jmap_password)
-        .await
-        .map_err(|e| anyhow::anyhow!("webhook: JMAP connection failed: {e}"))?;
-
-    info!("webhook worker connected to JMAP");
-
-    let mut since_state = get_initial_state(&jmap).await?;
-    info!("webhook: initial state = {since_state}");
-
-    let http = reqwest::Client::new();
-    let ping_interval = config.ping_interval;
-    let mut backoff = Duration::from_secs(1);
-    let max_backoff = Duration::from_secs(60);
 
     loop {
-        info!("webhook: opening EventSource stream");
+        let changes = jmap.email_changes(&page.state, Some(64)).await?;
+        if changes.new_state() == page.state {
+            anyhow::ensure!(
+                !changes.has_more_changes(),
+                "Email/changes made no progress"
+            );
+            return Ok(());
+        }
+        let mut next = Checkpoint::page(
+            changes.new_state(),
+            changes.created(),
+            changes.updated(),
+            changes.destroyed(),
+        );
+        let emails = fetch_emails(jmap, &next, config.include_body).await?;
+        if !changes.created().is_empty() {
+            let mailboxes = jmap::fetch_mailboxes(jmap).await?;
+            next.pending.retain(|d| {
+                d.kind != Kind::Received
+                    || emails.get(&d.id).is_some_and(|email| {
+                        incoming(&email.mailbox_ids(), &email.keywords(), &mailboxes)
+                    })
+            });
+        }
 
-        let stream_result = jmap
+        // Persist the cursor and its work together before sending anything.
+        journal.save(&next).await?;
+        *page = next;
+        deliver_page(http, config, journal, page, &emails).await?;
+        if !changes.has_more_changes() {
+            return Ok(());
+        }
+    }
+}
+
+pub async fn run_webhook_worker(jmap_url: JmapUrl, config: WebhookConfig) -> anyhow::Result<()> {
+    let jmap = jmap::create_client(&jmap_url, &config.jmap_username, &config.jmap_password).await?;
+    let journal = Journal::open(
+        &config.state_dir,
+        jmap_url.as_str(),
+        jmap.default_account_id(),
+        &config.url,
+    )?;
+    let mut page = match journal.load()? {
+        Some(page) => page,
+        None => {
+            let state = jmap::get_email_state(&jmap).await?;
+            let page = Checkpoint::page(&state, &[], &[], &[]);
+            journal.save(&page).await?;
+            page
+        }
+    };
+
+    let http = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(15))
+        .build()?;
+    let mut catch_up = async || {
+        let mut delay = INITIAL_DELAY;
+        while let Err(error) =
+            process_email_changes(&jmap, &http, &config, &journal, &mut page).await
+        {
+            wait_to_retry(&mut delay, error).await;
+        }
+    };
+    let mut delay = INITIAL_DELAY;
+    loop {
+        // Recover even while EventSource is unavailable.
+        catch_up().await;
+        match jmap
             .event_source(
                 Some([DataType::Email, DataType::EmailDelivery]),
                 false,
-                Some(ping_interval),
+                Some(config.ping_interval),
                 None,
             )
-            .await;
-
-        let stream = match stream_result {
-            Ok(s) => {
-                backoff = Duration::from_secs(1);
-                s
-            }
-            Err(e) => {
-                error!("webhook: failed to open EventSource: {e}");
-                tokio::time::sleep(backoff).await;
-                backoff = (backoff * 2).min(max_backoff);
-                continue;
-            }
-        };
-
-        let mut stream = std::pin::pin!(stream);
-
-        while let Some(event) = stream.next().await {
-            match event {
-                Ok(ref notification) if classify_email_change(notification) => {
-                    debug!("webhook: email state change detected");
-                    match process_email_changes(&jmap, &http, &since_state, &config).await {
-                        Ok(new_state) => since_state = new_state,
-                        Err(e) => error!("webhook: failed to process changes: {e}"),
+            .await
+        {
+            Ok(stream) => {
+                let mut stream = std::pin::pin!(stream);
+                // Close the race between the last read and subscribing.
+                catch_up().await;
+                while let Some(event) = stream.next().await {
+                    match event {
+                        Ok(notification) => {
+                            delay = INITIAL_DELAY;
+                            if classify_email_change(&notification) {
+                                catch_up().await;
+                            }
+                        }
+                        Err(error) => {
+                            warn!("webhook: EventSource error: {error}");
+                            break;
+                        }
                     }
                 }
-                Ok(_) => {
-                    trace!("webhook: non-email event, ignoring");
-                }
-                Err(e) => {
-                    error!("webhook: EventSource error: {e}");
-                    break;
-                }
             }
+            Err(error) => warn!("webhook: failed to open EventSource: {error}"),
         }
-
-        info!("webhook: EventSource stream ended, catching up on missed events");
-        match process_email_changes(&jmap, &http, &since_state, &config).await {
-            Ok(new_state) => since_state = new_state,
-            Err(e) => error!("webhook: failed to catch up after disconnect: {e}"),
-        }
-
-        info!("webhook: reconnecting in {}s", backoff.as_secs());
-        tokio::time::sleep(backoff).await;
-        backoff = (backoff * 2).min(max_backoff);
+        tokio::time::sleep(delay).await;
+        delay = next_delay(delay);
     }
 }
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
@@ -566,6 +578,116 @@ mod tests {
         let signature = sign_payload(&body, "secret");
         assert!(signature.starts_with("sha256="));
         assert_eq!(signature.len(), "sha256=".len() + 64);
+        Ok(())
+    }
+
+    #[test]
+    fn received_only_for_nondraft_inbox_mail() {
+        let mailboxes = ["inbox", "sent", "drafts", "archive"].map(|role| jmap::MailboxInfo {
+            id: jmap::MailboxId::from(role),
+            role: role.into(),
+            name: String::new(),
+            unread_count: 0,
+            parent_id: None,
+            depth: 0,
+        });
+        assert!(incoming(&["inbox"], &["$seen"], &mailboxes));
+        assert!(!incoming(&["inbox"], &["$Draft"], &mailboxes));
+        assert!(!incoming(&["sent", "inbox"], &[], &mailboxes));
+        assert!(!incoming(&["drafts", "inbox"], &[], &mailboxes));
+        assert!(!incoming(&["archive"], &[], &mailboxes));
+    }
+
+    #[test]
+    fn backoff_is_bounded() {
+        let delays = std::iter::successors(Some(INITIAL_DELAY), |d| Some(next_delay(*d)))
+            .take(9)
+            .map(|d| d.as_secs())
+            .collect::<Vec<_>>();
+        assert_eq!(delays, [1, 2, 4, 8, 16, 32, 60, 60, 60]);
+    }
+
+    #[tokio::test]
+    async fn partial_delivery_recovers_after_restart_and_retries_without_new_mail()
+    -> anyhow::Result<()> {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        let dir = tempfile::tempdir()?;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let config: WebhookConfig = serde_json::from_value(serde_json::json!({
+            "url": format!("http://{}/", listener.local_addr()?),
+            "secret": "example",
+        }))?;
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let receiver = Router::new().route(
+            "/",
+            axum::routing::post(move |headers: HeaderMap, body: Bytes| {
+                let tx = tx.clone();
+                let n = attempts.fetch_add(1, Ordering::SeqCst);
+                async move {
+                    let _ = tx.send((headers, body));
+                    match n {
+                        1 | 2 => StatusCode::SERVICE_UNAVAILABLE,
+                        _ => StatusCode::ACCEPTED,
+                    }
+                }
+            }),
+        );
+        let server = tokio::spawn(async move { axum::serve(listener, receiver).await });
+        let http = reqwest::Client::builder().no_proxy().build()?;
+        let open = || Journal::open(dir.path(), "source", "account", &config.url);
+        let emails = Emails::new();
+        let journal = open()?;
+        let mut page = Checkpoint::page("s1", &[], &[], &["a".into(), "b".into(), "b".into()]);
+        journal.save(&page).await?;
+
+        // Simulate interruption during the second POST, before acknowledgement.
+        let (first, failed) = tokio::time::timeout(Duration::from_secs(5), async {
+            tokio::select! {
+                result = deliver_page(&http, &config, &journal, &mut page, &emails) => {
+                    anyhow::bail!("delivery ended prematurely: {result:?}");
+                }
+                requests = async { (rx.recv().await, rx.recv().await) } => {
+                    Ok((requests.0.ok_or_else(|| anyhow::anyhow!("missing POST"))?,
+                        requests.1.ok_or_else(|| anyhow::anyhow!("missing POST"))?))
+                }
+            }
+        })
+        .await??;
+        drop(journal);
+
+        let journal = open()?;
+        let mut restored = journal
+            .load()?
+            .ok_or_else(|| anyhow::anyhow!("missing checkpoint"))?;
+        assert_eq!(restored.pending.len(), 1);
+        assert_eq!(restored.pending[0].id.as_str(), "b");
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            deliver_page(&http, &config, &journal, &mut restored, &emails),
+        )
+        .await??;
+        let retry = rx.try_recv()?;
+        let success = rx.try_recv()?;
+        assert!(rx.try_recv().is_err());
+        assert_ne!(first.0["Idempotency-Key"], failed.0["Idempotency-Key"]);
+        for request in [retry, success] {
+            assert_eq!(request.0["Idempotency-Key"], failed.0["Idempotency-Key"]);
+            assert_eq!(request.1, failed.1);
+            assert_eq!(
+                request.0["X-Signature"],
+                sign_payload(&request.1, "example")
+            );
+        }
+        assert!(
+            journal
+                .load()?
+                .is_some_and(|p| p.pending.is_empty() && p.state == "s1")
+        );
+        server.abort();
         Ok(())
     }
 }

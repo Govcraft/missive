@@ -270,12 +270,21 @@ Supply the account and signing key through `ACTON_WEBHOOK__JMAP_USERNAME`, `ACTO
 | `jmap_password` | Password for the JMAP account | *(required)* |
 | `include_body` | Include email body text in payloads | `false` |
 | `ping_interval` | JMAP EventSource ping interval in seconds | `60` |
+| `state_dir` | Private writable directory for durable delivery checkpoints | `.missive-webhooks` |
+
+### Delivery and recovery
+
+On first startup the worker starts at the current JMAP email state. Use a persistent volume for `state_dir` in containers. Each JMAP server, account and receiver URL combination has its own checkpoint and permits one active worker. Changing the endpoint starts a separate delivery history.
+
+Return a 2xx status after accepting an event. Missive gives each POST 15 seconds and does not follow redirects. It retries failures in order after 1, 2, 4 and up to 60 seconds between attempts. An unavailable receiver blocks subsequent deliveries. Deduplicate on the `Idempotency-Key` header. If the worker stops after a receiver accepts a POST but before Missive saves the acknowledgement, the same event can arrive again with the same key.
+
+Missive saves the JMAP cursor, pending event kinds and email IDs. It keeps bodies and credentials out of the checkpoint. After a restart, pending events use the current JMAP message data. If JMAP reports that a message has disappeared, Missive logs it and skips the unavailable payload. Recovery depends on the server retaining the change history. Missive retries failed change queries without resetting the cursor.
 
 ### Event Types
 
 | Event | Trigger |
 |-------|---------|
-| `email.received` | New email arrives |
+| `email.received` | New inbox message, excluding drafts and sent mail |
 | `email.updated` | Email flags or mailbox assignment changes |
 | `email.deleted` | Email permanently deleted |
 
