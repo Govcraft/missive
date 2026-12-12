@@ -478,8 +478,25 @@ dialog::backdrop { backdrop-filter: blur(5px); background: #051d2966; }
 }
 [aria-current] .folder-count { background: var(--color-primary); color: var(--color-on-primary); }
 .folder-label { min-width: 0; flex: 1; padding-block: 7px; }
-.folder-name, .folder-path { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-.folder-path { font-size: 11px; color: var(--color-on-surface-muted); font-weight: 500; }
+.folder-name { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.folder-heading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 14px 12px 5px;
+    color: var(--color-on-surface-muted);
+    font-size: 12px;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+h3.folder-heading::after {
+    content: "";
+    flex: 1;
+    border-top: 1px solid var(--color-border);
+}
+hr.folder-heading { border-color: var(--color-border); margin-block: 10px; }
+#custom-folders .mailbox-item { gap: 10px; min-height: 37px; }
+#custom-folders .folder-count { font-variant-numeric: tabular-nums; }
 .folder-group:not(:has(li)) { display: none; }
 [data-folder-view=unread] #custom-folders li:not(:has(.folder-count, [aria-current])),
 [data-folder-view=all] .no-unread,
@@ -488,7 +505,9 @@ dialog::backdrop { backdrop-filter: blur(5px); background: #051d2966; }
 [data-folder-view=all] #custom-folders .mailbox-item {
     padding-left: calc(12px + min(var(--depth), 4) * 12px);
 }
-[data-folder-view=all] .nested-path { display: none; }
+[data-folder-view=all] #custom-folders [data-branch] {
+    padding-left: calc(12px + min(var(--depth) - 1, 4) * 12px);
+}
 .mailbox-item[aria-current] .icon { fill: color-mix(in srgb, currentColor 10%, transparent); }
 #custom-folders .icon { color: var(--ink-accent); fill: var(--color-primary-surface); }
 #email-list-wrapper {
@@ -1056,7 +1075,7 @@ dialog::backdrop { backdrop-filter: blur(5px); background: #051d2966; }
     .account-name { display: none; }
     #mailbox-pane { padding: 12px 16px 0; }
     #mailbox-pane .compose-button { width: auto; min-height: 44px; padding-inline: 12px; }
-    .folder-path { font-size: 12px; }
+    .folder-heading { font-size: 13px; }
     .pane-back { padding: 0 12px; color: var(--ink-accent); font-weight: 600; }
     .eyebrow { margin-block: 14px 12px; }
     .reader-actions { gap: 1px; }
@@ -1114,7 +1133,7 @@ dialog::backdrop { backdrop-filter: blur(5px); background: #051d2966; }
     .contacts-grid:not([data-active-pane=detail]) #contact-detail-pane { display: none; }
     #email-list-wrapper, #mailbox-pane, #calendar-list-pane, #contact-list-pane { border: 0; }
     .list-heading, .directory-heading { padding: 14px 18px; }
-    .mailbox-item { min-height: 47px; font-size: 16px; }
+    .mailbox-item, #custom-folders .mailbox-item { min-height: 47px; font-size: 16px; }
     .search-field { min-height: 44px; margin-inline: 16px; }
     .search-field input, #contact-search-input, #message-menu select { font-size: 16px; }
     .selection-line { padding: 0 18px; font-size: 13px; }

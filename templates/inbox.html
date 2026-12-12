@@ -121,22 +121,50 @@ function closeMessage() {
     document.querySelector('.email-row.bg-surface-selected')?.classList.remove('bg-surface-selected');
     showMailPane('emails');
 }
-// The server lists parents before children. Keep the path visible when a
-// read parent is hidden, so identically named subfolders remain distinct.
+// The server returns parents before children. Retain the full accessible
+// path on each link, but omit the Inbox prefix from shared headings.
 function prepareFolders(list) {
     const folders = new Map();
     for (const link of list.querySelectorAll('.mailbox-item')) {
         const parent = folders.get(link.dataset.parent);
         const name = link.querySelector('.folder-name').textContent;
+        const path = parent ? parent.title + ' / ' + name : name;
+        link.title = path;
         if (parent) {
-            const path = link.querySelector('.folder-path');
-            path.textContent = parent.title;
-            if (parent.closest('#custom-folders')) path.classList.add('nested-path');
+            link.querySelector('.folder-path').textContent = parent.title + ' / ';
+            link.dataset.group = parent.label;
         }
-        link.title = parent ? parent.title + ' / ' + name : name;
-        folders.set(link.dataset.id, link);
+        const custom = link.closest('#custom-folders');
+        const label = parent && !parent.inbox ? parent.label + ' / ' + name : name;
+        // In the expanded tree one heading covers the entire branch below
+        // a standard mailbox. Indentation distinguishes its descendants.
+        const branch = custom ? parent?.branch : link;
+        if (custom && branch) link.dataset.branch = branch.dataset.id;
+        folders.set(link.dataset.id, { title: path, label, branch, inbox: link.hasAttribute('data-inbox') });
+    }
+    groupFolders(list);
+}
+
+function groupFolders(list) {
+    const tree = list.querySelector('#custom-folders');
+    if (!tree) return;
+    tree.querySelectorAll('.folder-heading').forEach(heading => heading.remove());
+    const all = document.documentElement.dataset.folderView === 'all';
+    let previous;
+    for (const link of tree.querySelectorAll('.mailbox-item')) {
+        if (!all && !link.hasAttribute('aria-current') && !link.querySelector('.folder-count')) continue;
+        const group = all ? link.dataset.branch : link.dataset.parent;
+        if (group !== previous) {
+            // Returning to top-level folders ends the previous group.
+            const heading = document.createElement(group ? 'h3' : 'hr');
+            heading.className = 'folder-heading';
+            if (group) heading.textContent = link.dataset.group;
+            link.before(heading);
+            previous = group;
+        }
     }
 }
+document.addEventListener('folderViewChanged', () => groupFolders(document.getElementById('mailbox-list')));
 
 function selectMailbox(link) {
     const active = document.getElementById('active-mailbox-id');
@@ -148,6 +176,7 @@ function selectMailbox(link) {
     }
     document.querySelector('.mailbox-item[aria-current]')?.removeAttribute('aria-current');
     link.setAttribute('aria-current', 'page');
+    groupFolders(document.getElementById('mailbox-list'));
     active.value = link.dataset.id;
     document.getElementById('search-input').value = '';
     showMailPane('emails');

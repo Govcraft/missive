@@ -16,8 +16,9 @@ test('folder settings keep nested unread mail visible and Compose above the scro
             <span class="folder-label"><span class="folder-path"></span><span class="folder-name">${id}</span></span>
             ${unread ? '<span class="folder-count">1</span>' : ''}
         </a></li>`;
-    const rows = folder('Clients', '', false) + folder('Studio', 'Clients', false) +
-        folder('Invoices', 'Studio', true) + Array.from({ length: 50 }, (_, i) => folder(i, '', false)).join('');
+    const rows = folder('Clients', 'inbox', false) + folder('Studio', 'Clients', false) +
+        folder('Invoices', 'Studio', true) + folder('Hidden', 'Studio', false) +
+        folder('Receipts', 'Studio', true) + Array.from({ length: 50 }, (_, i) => folder(i, '', false)).join('');
     const html = `<!doctype html><head>
         ${base.match(/<script>[\s\S]*?<\/script>/)[0]}
         <style>${css}</style></head><body>
@@ -26,24 +27,37 @@ test('folder settings keep nested unread mail visible and Compose above the scro
         <main class="missive-grid" style="height:450px;width:240px;display:block">
             <aside id="mailbox-pane" style="height:100%">
                 <div class="mailbox-actions"><button class="compose-button">Compose</button></div>
-                <div id="mailbox-list"><ul id="custom-folders" class="folders">${rows}</ul></div>
+                <div id="mailbox-list">
+                    <a class="mailbox-item" data-id="inbox" data-inbox><span class="folder-name">Inbox</span></a>
+                    <ul id="custom-folders" class="folders">${rows}</ul>
+                </div>
             </aside>
         </main>
         ${inbox.match(/<script>[\s\S]*?<\/script>/)[0]}</body>`;
     await page.route('https://example.test/', route => route.fulfill({ contentType: 'text/html', body: html }));
     await page.goto('https://example.test/');
     const list = page.locator('#mailbox-list');
-    const links = list.locator('a:visible');
-    await list.evaluate(target => document.body.dispatchEvent(
+    const links = list.locator('#custom-folders a:visible');
+    const headings = list.locator('h3:visible');
+    const refresh = () => list.evaluate(target => document.body.dispatchEvent(
         new CustomEvent('htmx:afterSwap', { detail: { target } })
     ));
+    await refresh();
+    assert.equal(await links.count(), 2);
+    assert.deepEqual(await headings.allTextContents(), ['Clients / Studio']);
+    assert.equal(await links.first().getAttribute('title'), 'Inbox / Clients / Studio / Invoices');
+    await links.first().locator('.folder-count').evaluate(el => el.remove());
+    await refresh();
     assert.equal(await links.count(), 1);
-    assert.equal(await links.locator('.folder-path').textContent(), 'Clients / Studio');
+    assert.deepEqual(await headings.allTextContents(), ['Clients / Studio']);
+    assert.equal(await links.locator('.folder-name').textContent(), 'Receipts');
     await page.locator('.account').click();
     await page.getByText('Show all folders').click();
     await page.getByText('Done').click();
     await page.reload();
-    assert.equal(await links.count(), 53);
+    await refresh();
+    assert.equal(await links.count(), 55);
+    assert.deepEqual(await headings.allTextContents(), ['Inbox']);
     const compose = page.locator('.compose-button');
     const before = await compose.boundingBox();
     assert.ok(await list.evaluate(el => { el.scrollTop = el.scrollHeight; return el.scrollTop; }));
@@ -51,11 +65,16 @@ test('folder settings keep nested unread mail visible and Compose above the scro
     await page.locator('.account').click();
     await page.getByText('Unread only').click();
     await page.getByText('Done').click();
+    assert.deepEqual(await headings.allTextContents(), ['Clients / Studio']);
+    await links.last().locator('.folder-count').evaluate(el => el.remove());
+    await refresh();
     await links.locator('.folder-count').evaluate(el => {
         el.closest('a').setAttribute('aria-current', 'page');
         el.remove();
     });
     assert.equal(await links.count(), 1);
     await links.evaluate(el => el.removeAttribute('aria-current'));
+    await refresh();
     assert.equal(await links.count(), 0);
+    assert.equal(await headings.count(), 0);
 });

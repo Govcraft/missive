@@ -1,5 +1,6 @@
 <li>
     <a href="#" class="mailbox-item" data-id="{{ mailbox.id }}"
+       {% if mailbox.role == "inbox" %}data-inbox{% endif %}
        {% if let Some(parent) = mailbox.parent_id %}data-parent="{{ parent }}"{% endif %}
        style="--depth: {{ mailbox.depth }}"
        hx-get="/api/v1/emails?mailbox_id={{ mailbox.id }}"
@@ -15,7 +16,7 @@
             {% endmatch %}
         </svg>
         <span class="folder-label">
-            {% if mailbox.parent_id.is_some() %}<span class="folder-path"></span>{% endif %}
+            {% if mailbox.parent_id.is_some() %}<span class="folder-path sr-only"></span>{% endif %}
             <span class="folder-name">{{ mailbox.name }}</span>
         </span>
         {% if mailbox.unread_count > 0 %}<span class="folder-count">{{ mailbox.unread_count }}</span>{% endif %}
