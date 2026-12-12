@@ -1,0 +1,49 @@
+<dialog id="settings-dialog" aria-labelledby="settings-title"
+        onclose="this.querySelector('.settings-content').scrollTop = 0; document.querySelector('.account').focus()">
+    <form method="dialog">
+        <header>
+            <h2 id="settings-title">Settings</h2>
+            <button class="icon-button" aria-label="Close settings" autofocus>
+                <svg class="icon" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+            </button>
+        </header>
+        <div class="settings-content">
+            <fieldset>
+                <legend>Appearance</legend>
+                <div class="theme-options">
+                    <label>
+                        <input type="radio" name="theme" value="system" onchange="applyTheme(this.value)">
+                        <svg class="icon" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M12 18v3m-5 0h10"/></svg>
+                        System
+                    </label>
+                    <label>
+                        <input type="radio" name="theme" value="light" onchange="applyTheme(this.value)">
+                        <svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg>Light
+                    </label>
+                    <label>
+                        <input type="radio" name="theme" value="dark" onchange="applyTheme(this.value)">
+                        <svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg>Dark
+                    </label>
+                </div>
+            </fieldset>
+            <fieldset>
+                <legend>Mailbox folders</legend>
+                <p>Standard mailboxes and the current folder stay visible.</p>
+                <div class="folder-options">
+                    <label>
+                        <input type="radio" name="folders" value="unread" onchange="setFolderView(this.value)">
+                        <span>Unread only<small>Show folders and subfolders with unread mail.</small></span>
+                    </label>
+                    <label>
+                        <input type="radio" name="folders" value="all" onchange="setFolderView(this.value)">
+                        <span>Show all folders<small>Browse the full folder tree.</small></span>
+                    </label>
+                </div>
+            </fieldset>
+        </div>
+        <footer>
+            <small>Saved in this browser</small>
+            <button class="primary-button">Done</button>
+        </footer>
+    </form>
+</dialog>

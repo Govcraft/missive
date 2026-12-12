@@ -1,0 +1,23 @@
+<li>
+    <a href="#" class="mailbox-item" data-id="{{ mailbox.id }}"
+       {% if let Some(parent) = mailbox.parent_id %}data-parent="{{ parent }}"{% endif %}
+       style="--depth: {{ mailbox.depth }}"
+       hx-get="/api/v1/emails?mailbox_id={{ mailbox.id }}"
+       hx-target="#email-list-pane" hx-sync="#email-detail-pane:replace" hx-swap="innerHTML"
+       {% if (active_mailbox_id.is_empty() && mailbox.role == "inbox") || mailbox.id.as_str() == active_mailbox_id.as_str() %}aria-current="page"{% endif %}
+       {% if active_mailbox_id.is_empty() && mailbox.role == "inbox" %}hx-trigger="load, click"{% endif %}
+       onclick="selectMailbox(this)">
+        <svg class="icon" aria-hidden="true">
+            {% match mailbox.role.as_str() %}
+            {% when "inbox" or "drafts" or "sent" or "archive" or "junk" or "trash" %}
+            <use href="#i-{{ mailbox.role }}"/>
+            {% else %}<use href="#i-folder"/>
+            {% endmatch %}
+        </svg>
+        <span class="folder-label">
+            {% if mailbox.parent_id.is_some() %}<span class="folder-path"></span>{% endif %}
+            <span class="folder-name">{{ mailbox.name }}</span>
+        </span>
+        {% if mailbox.unread_count > 0 %}<span class="folder-count">{{ mailbox.unread_count }}</span>{% endif %}
+    </a>
+</li>

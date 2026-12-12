@@ -9,11 +9,12 @@
     <input type="hidden" name="mailbox_id" id="active-mailbox-id" value="">
     <main class="missive-grid" data-active-pane="emails" hx-ext="sse" sse-connect="/api/v1/events">
         <aside id="mailbox-pane" aria-label="Mailboxes">
-            <button type="button" class="pane-back" onclick="showMailPane('emails')">
-                <svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Back to messages
-            </button>
-            {% include "partials/compose_button.html" %}
-            <h2 class="eyebrow">Mailboxes</h2>
+            <div class="mailbox-actions">
+                <button type="button" class="pane-back" onclick="showMailPane('emails')">
+                    <svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Messages
+                </button>
+                {% include "partials/compose_button.html" %}
+            </div>
             <div id="mailbox-list"
                  hx-get="/api/v1/mailboxes"
                  hx-include="#active-mailbox-id"
@@ -120,6 +121,23 @@ function closeMessage() {
     document.querySelector('.email-row.bg-surface-selected')?.classList.remove('bg-surface-selected');
     showMailPane('emails');
 }
+// The server lists parents before children. Keep the path visible when a
+// read parent is hidden, so identically named subfolders remain distinct.
+function prepareFolders(list) {
+    const folders = new Map();
+    for (const link of list.querySelectorAll('.mailbox-item')) {
+        const parent = folders.get(link.dataset.parent);
+        const name = link.querySelector('.folder-name').textContent;
+        if (parent) {
+            const path = link.querySelector('.folder-path');
+            path.textContent = parent.title;
+            if (parent.closest('#custom-folders')) path.classList.add('nested-path');
+        }
+        link.title = parent ? parent.title + ' / ' + name : name;
+        folders.set(link.dataset.id, link);
+    }
+}
+
 function selectMailbox(link) {
     const active = document.getElementById('active-mailbox-id');
     if (active.value !== link.dataset.id) {
@@ -137,6 +155,7 @@ function selectMailbox(link) {
 document.body.addEventListener('htmx:afterSwap', event => {
     const target = event.detail.target;
     if (target.id === 'mailbox-list') {
+        prepareFolders(target);
         const active = document.querySelector('.mailbox-item[aria-current]');
         if (active) document.getElementById('active-mailbox-id').value = active.dataset.id;
     }

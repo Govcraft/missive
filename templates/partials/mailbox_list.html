@@ -1,24 +1,19 @@
+<h2 class="eyebrow">Mailboxes</h2>
 <ul class="folders">
     {% for mailbox in mailboxes %}
-    <li {% if mailbox.role.is_empty() && mailbox.depth == 0 %}class="custom-folder"{% endif %}>
-        {% if mailbox.role.is_empty() && mailbox.depth == 0 %}<h2 class="eyebrow">Folders</h2>{% endif %}
-        <a href="#" class="mailbox-item" data-id="{{ mailbox.id }}"
-           hx-get="/api/v1/emails?mailbox_id={{ mailbox.id }}"
-           hx-target="#email-list-pane" hx-sync="#email-detail-pane:replace" hx-swap="innerHTML"
-           {% if (active_mailbox_id.is_empty() && mailbox.role == "inbox") || mailbox.id.as_str() == active_mailbox_id.as_str() %}aria-current="page"{% endif %}
-           {% if active_mailbox_id.is_empty() && mailbox.role == "inbox" %}hx-trigger="load, click"{% endif %}
-           {% if mailbox.depth > 0 %}style="padding-left: {{ 12 + mailbox.depth * 14 }}px"{% endif %}
-           onclick="selectMailbox(this)">
-            <svg class="icon" aria-hidden="true">
-                {% match mailbox.role.as_str() %}
-                {% when "inbox" or "drafts" or "sent" or "archive" or "junk" or "trash" %}
-                <use href="#i-{{ mailbox.role }}"/>
-                {% else %}<use href="#i-folder"/>
-                {% endmatch %}
-            </svg>
-            <span class="folder-name truncate">{{ mailbox.name }}</span>
-            {% if mailbox.unread_count > 0 %}<span class="folder-count">{{ mailbox.unread_count }}</span>{% endif %}
-        </a>
-    </li>
+    {% if !mailbox.role.is_empty() %}
+    {% include "partials/mailbox_item.html" %}
+    {% endif %}
     {% endfor %}
 </ul>
+<section class="folder-group" aria-labelledby="folders-title">
+    <h2 class="eyebrow" id="folders-title">Folders</h2>
+    <ul class="folders" id="custom-folders">
+        {% for mailbox in mailboxes %}
+        {% if mailbox.role.is_empty() %}
+        {% include "partials/mailbox_item.html" %}
+        {% endif %}
+        {% endfor %}
+    </ul>
+    <p class="no-unread">No unread messages in folders</p>
+</section>

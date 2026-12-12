@@ -10,13 +10,31 @@
         else localStorage.theme = choice;
         document.documentElement.classList.toggle('dark',
             choice === 'dark' || (choice === 'system' && systemTheme.matches));
-        const menu = document.getElementById('theme-choice');
-        if (menu) menu.value = choice;
+        const settings = document.querySelector('#settings-dialog form');
+        if (settings) settings.elements.theme.value = choice;
     }
     function syncTheme() { applyTheme(localStorage.theme || 'system'); }
     syncTheme();
     systemTheme.addEventListener('change', syncTheme);
-    document.addEventListener('DOMContentLoaded', syncTheme);
+    function syncFolderView() {
+        const view = localStorage.getItem('missive.folderView') === 'all' ? 'all' : 'unread';
+        document.documentElement.dataset.folderView = view;
+        const settings = document.querySelector('#settings-dialog form');
+        if (settings) settings.elements.folders.value = view;
+    }
+    function setFolderView(view) {
+        localStorage.setItem('missive.folderView', view);
+        syncFolderView();
+        const list = document.getElementById('mailbox-list');
+        if (list) list.scrollTop = 0;
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+        syncTheme();
+        syncFolderView();
+    });
+    window.addEventListener('storage', event => {
+        if (event.key === 'missive.folderView') syncFolderView();
+    });
 
     function fillAvatars(root) {
         for (const avatar of root.querySelectorAll('[data-initials]')) {
@@ -111,7 +129,7 @@ document.addEventListener('keydown', function(e) {
     var dialog = document.getElementById('shortcuts-dialog');
     var detailPane = document.getElementById('email-detail-pane');
 
-    if (dialog?.open || document.querySelector('#account-menu:popover-open')) return;
+    if (document.querySelector('dialog[open], #account-menu:popover-open')) return;
     if (document.querySelector('#message-menu:popover-open')) return;
     if (e.defaultPrevented || e.isComposing) return;
 

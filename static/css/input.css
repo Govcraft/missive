@@ -211,11 +211,12 @@ kbd {
     border-radius: 8px;
     overflow-wrap: anywhere;
 }
+[popover] button[hidden] { display: none; }
 [popover] button:hover { background: var(--color-surface-hover); }
 [popover] select { background: var(--color-surface-dim); border-radius: 6px; padding: 5px; margin-left: auto; }
 [popover] small { color: var(--color-on-surface-muted); border-top: 1px solid var(--color-border); }
 #shortcuts-dialog { width: min(490px, 94vw); max-height: 88dvh; border-radius: 18px; }
-#shortcuts-dialog::backdrop { backdrop-filter: blur(5px); background: #051d2966; }
+dialog::backdrop { backdrop-filter: blur(5px); background: #051d2966; }
 #shortcuts-dialog h3 { font: 560 26px/1.2 var(--font-serif); letter-spacing: -.025em; }
 #shortcuts-dialog button { min-width: 36px; min-height: 36px; display: grid; place-items: center; border-radius: 50%; }
 #shortcuts-dialog button:hover { background: var(--color-surface-raised); }
@@ -247,6 +248,65 @@ kbd {
 .dark .avatar[data-tone="4"] { color: #cce69d; }
 .dark .avatar[data-tone="5"] { color: #ffc1d4; }
 .account .avatar[data-tone] { background: var(--color-surface-invert); color: var(--color-on-surface-invert); width: 34px; height: 34px; }
+
+/* Preferences are applied immediately and survive HTMX swaps. */
+#settings-dialog {
+    width: min(460px, 94vw);
+    max-height: min(90dvh, 720px);
+    margin: auto;
+    background: var(--color-surface);
+    color: var(--color-on-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 20px;
+    box-shadow: 0 20px 64px #00182030;
+    overflow: hidden;
+    --inset: clamp(16px, 5vw, 26px);
+}
+#settings-dialog form { display: flex; flex-direction: column; max-height: inherit; }
+#settings-dialog header, #settings-dialog footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px var(--inset);
+}
+#settings-dialog header { border-bottom: 1px solid var(--color-border); }
+#settings-dialog h2 { font: 560 29px/1 var(--font-serif); letter-spacing: -.035em; padding-top: 6px; }
+#settings-dialog header button { margin-right: -8px; min-width: 44px; height: 44px; }
+.settings-content { overflow-y: auto; padding: 22px var(--inset) 26px; }
+.settings-content fieldset { min-width: 0; }
+.settings-content fieldset + fieldset { margin-top: 26px; }
+.settings-content legend { font-weight: 680; font-size: 16px; letter-spacing: -.02em; }
+#settings-dialog :is(p,small) { font-size: 13px; color: var(--color-on-surface-muted); font-weight: 450; display: block; margin-top: 3px; }
+.settings-content label { display: flex; cursor: pointer; font-weight: 600; }
+.settings-content label:has(:focus-visible) { outline: 2px solid var(--color-ring); outline-offset: 2px; }
+.theme-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.theme-options label {
+    position: relative;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: 11px;
+    padding: 13px 0;
+    font-size: 13px;
+}
+.theme-options input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.theme-options label:has(:checked) { background: var(--color-primary-surface); color: var(--ink-accent); border-color: var(--color-primary); }
+.folder-options { border: 1px solid var(--color-border); border-radius: 12px; overflow: hidden; margin-top: 14px; }
+.folder-options label { padding: 14px; gap: 12px; }
+.folder-options label:has(:focus-visible) { outline-offset: -2px; }
+.folder-options label + label { border-top: 1px solid var(--color-border); }
+.folder-options input { accent-color: var(--color-primary); width: 17px; height: 17px; flex: none; margin-top: 2px; cursor: pointer; }
+.settings-content label:hover { background: var(--color-surface-hover); }
+#settings-dialog footer { background: var(--color-surface-dim); border-top: 1px solid var(--color-border); }
+#settings-dialog .primary-button { padding-inline: 24px; }
+@media (max-height: 640px) {
+    .settings-content { padding-block: 12px; }
+    .settings-content fieldset + fieldset { margin-top: 12px; }
+    .theme-options label { padding-block: 8px; }
+    .folder-options label { padding: 10px; }
+    #settings-dialog header, #settings-dialog footer { padding-block: 4px; }
+}
 
 /* Sign in */
 .login {
@@ -365,9 +425,17 @@ kbd {
 .app-workspace main > * { min-width: 0; min-height: 0; }
 .app-workspace main > [id] { overscroll-behavior: contain; }
 #mailbox-pane {
+    display: flex;
+    flex-direction: column;
     background: var(--color-surface-nav);
-    padding: 0 16px 16px;
+    padding: 0 16px;
+}
+.mailbox-actions { flex: none; display: flex; align-items: center; justify-content: space-between; }
+#mailbox-list {
     overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 8px 16px;
+    margin-inline: -8px;
 }
 #mailbox-pane .compose-button { width: 100%; min-height: 46px; }
 .eyebrow {
@@ -409,10 +477,20 @@ kbd {
     line-height: 21px;
 }
 [aria-current] .folder-count { background: var(--color-primary); color: var(--color-on-primary); }
-.folders .eyebrow { display: none; }
-.folders .custom-folder:nth-child(1 of .custom-folder) .eyebrow { display: block; }
+.folder-label { min-width: 0; flex: 1; padding-block: 7px; }
+.folder-name, .folder-path { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.folder-path { font-size: 11px; color: var(--color-on-surface-muted); font-weight: 500; }
+.folder-group:not(:has(li)) { display: none; }
+[data-folder-view=unread] #custom-folders li:not(:has(.folder-count, [aria-current])),
+[data-folder-view=all] .no-unread,
+.folder-group:has(.folder-count, [aria-current]) .no-unread { display: none; }
+.no-unread { color: var(--color-on-surface-muted); font-size: 13px; margin: 6px 12px; }
+[data-folder-view=all] #custom-folders .mailbox-item {
+    padding-left: calc(12px + min(var(--depth), 4) * 12px);
+}
+[data-folder-view=all] .nested-path { display: none; }
 .mailbox-item[aria-current] .icon { fill: color-mix(in srgb, currentColor 10%, transparent); }
-.custom-folder .icon { color: var(--ink-accent); fill: var(--color-primary-surface); }
+#custom-folders .icon { color: var(--ink-accent); fill: var(--color-primary-surface); }
 #email-list-wrapper {
     display: flex;
     flex-direction: column;
@@ -958,8 +1036,8 @@ kbd {
 @media (max-width: 1099px) {
     .missive-grid { grid-template-columns: clamp(306px, 40vw, 378px) minmax(0, 1fr); }
     #mailbox-pane, .missive-grid[data-active-pane=mailboxes] #email-list-wrapper,
-    .list-heading h1, #mailbox-pane .compose-button { display: none; }
-    .missive-grid[data-active-pane=mailboxes] #mailbox-pane { display: block; }
+    .list-heading h1 { display: none; }
+    .missive-grid[data-active-pane=mailboxes] #mailbox-pane { display: flex; }
     .list-heading .compose-button, .list-heading .choose-folder, .pane-back {
         display: flex;
         align-items: center;
@@ -976,7 +1054,9 @@ kbd {
     .app-workspace:has(.missive-grid) { padding-left: var(--edge-space); }
     #mailbox-pane { border-radius: var(--pane-radius) 0 0 var(--pane-radius); background: var(--color-surface-dim); border-right: 1px solid var(--color-border); }
     .account-name { display: none; }
-    #mailbox-pane { padding: 12px 16px; }
+    #mailbox-pane { padding: 12px 16px 0; }
+    #mailbox-pane .compose-button { width: auto; min-height: 44px; padding-inline: 12px; }
+    .folder-path { font-size: 12px; }
     .pane-back { padding: 0 12px; color: var(--ink-accent); font-weight: 600; }
     .eyebrow { margin-block: 14px 12px; }
     .reader-actions { gap: 1px; }
@@ -1036,7 +1116,7 @@ kbd {
     .list-heading, .directory-heading { padding: 14px 18px; }
     .mailbox-item { min-height: 47px; font-size: 16px; }
     .search-field { min-height: 44px; margin-inline: 16px; }
-    .search-field input, #contact-search-input, #message-menu select, #account-menu select { font-size: 16px; }
+    .search-field input, #contact-search-input, #message-menu select { font-size: 16px; }
     .selection-line { padding: 0 18px; font-size: 13px; }
     .selection-line label { min-height: 44px; }
     .selection-avatar { min-width: 44px; min-height: 44px; margin-top: 12px; }
