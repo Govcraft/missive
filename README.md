@@ -138,6 +138,8 @@ The Docker image uses a multi-stage build that produces a minimal Debian-based r
 
 Missive uses a layered configuration system powered by acton-service's [Figment-based config](https://govcraft.github.io/acton-service/docs/configuration). Environment variables take precedence over config files and use the `ACTON_` prefix.
 
+Calendar and contacts require an HTTPS JMAP API URL with a trusted certificate matching the server hostname. For a private certificate authority, install its root certificate in the trust store of the host or container running Missive.
+
 ### Config File
 
 ```toml
