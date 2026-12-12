@@ -4,17 +4,22 @@
 {% include "partials/icons.html" %}
 <main class="login">
     {% include "partials/theme_button.html" %}
-    <div class="login-panel">
-        <div class="wordmark"><img src="/static/images/missive.svg" alt="" width="46" height="46">Missive</div>
-        <h1>Sign in to your account</h1>
-        {% if let Some(err) = error %}<p role="alert">{{ err }}</p>{% endif %}
-        <form action="/login" method="POST">
-            <label for="username">Email address</label>
-            <input id="username" type="text" name="username" required placeholder="you@example.com" autocomplete="username" autocapitalize="none" spellcheck="false">
-            <label for="password">Password</label>
-            <input id="password" type="password" name="password" required autocomplete="current-password">
-            <button type="submit" class="primary-button">Sign in</button>
-        </form>
+    <div class="login-sheet">
+        <div class="login-art" aria-hidden="true"></div>
+        <div class="login-panel">
+            <div class="wordmark"><img src="/static/images/missive.svg" alt="" width="46" height="46"><span>Missive</span></div>
+            <h1>Sign in to your account</h1>
+            {% if let Some(err) = error %}<p role="alert">{{ err }}</p>{% endif %}
+            <form action="/login" method="POST">
+                <label for="username">Email address</label>
+                <input id="username" type="text" name="username" required placeholder="you@example.com" autocomplete="username" autocapitalize="none" spellcheck="false">
+                <label for="password">Password</label>
+                <input id="password" type="password" name="password" required autocomplete="current-password">
+                <button type="submit" class="primary-button">Sign in
+                    <svg class="icon" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>
+                </button>
+            </form>
+        </div>
     </div>
 </main>
 {% endblock %}

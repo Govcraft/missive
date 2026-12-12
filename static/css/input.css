@@ -224,24 +224,47 @@ kbd {
     min-height: 100dvh;
     display: grid;
     place-items: center;
-    background: radial-gradient(ellipse at 30% 0%, var(--color-primary-surface), transparent 62%), var(--color-surface-nav);
-    padding: 68px 20px;
+    background: var(--color-surface-nav);
+    padding: 68px 18px;
 }
 .login .theme-switch { position: absolute; right: 20px; top: 16px; }
-.login-panel {
+.login-sheet {
+    display: grid;
+    grid-template-columns: 46% 1fr;
+    overflow: hidden;
     background: var(--color-surface);
-    width: min(100%, 420px);
-    padding: clamp(24px, 5vw, 44px);
+    width: min(100%, 900px);
+    padding: 10px;
     border: 1px solid var(--color-border);
-    border-radius: 24px;
-    box-shadow: 0 12px 54px #082f3910;
+    border-radius: 26px;
+    box-shadow: 0 24px 80px #082f3912, 0 4px 12px #082f3908;
 }
-.login .wordmark { width: auto; justify-content: center; font-size: 38px; }
-.login h1 { font-size: 16px; text-align: center; margin: 18px 0 32px; color: var(--color-on-surface-muted); }
+.login-art {
+    border-radius: 17px;
+    background: url("/static/images/coast.svg") 34% center / cover;
+    outline: 1px solid #fff8;
+    outline-offset: -12px;
+}
+.login-panel { padding: clamp(32px, 5vw, 68px) clamp(24px, 4.5vw, 60px); }
+.login .wordmark { width: auto; font-size: 38px; }
+.login h1 { font-size: 16px; margin: 16px 0 34px; color: var(--color-on-surface-muted); }
 .login [role=alert] { color: var(--color-danger); }
-.login label { display: block; margin-block: 18px 7px; font-weight: 600; }
-.login input { width: 100%; font-size: 16px; background: var(--color-surface-dim); border: 1px solid var(--color-border-strong); padding: 11px 14px; border-radius: 9px; }
-.login .primary-button { margin-top: 28px; width: 100%; }
+.login label { display: block; margin-block: 20px 7px; font-weight: 600; }
+.login input { width: 100%; font-size: 16px; border: 1px solid var(--color-border-strong); padding: 12px 14px; border-radius: 10px; }
+.login .primary-button { margin-top: 28px; width: 100%; min-height: 48px; }
+.login .primary-button .icon { transition: transform .2s; }
+.login .primary-button:hover .icon { transform: translateX(3px); }
+@media (max-width: 720px) {
+    .login-sheet { grid-template-columns: 1fr; max-width: 430px; padding: 7px; border-radius: 21px; }
+    .login-art { height: clamp(104px, 22dvh, 180px); background-position: 50% 57%; border-radius: 15px; }
+    .login-panel { padding: 24px 16px 20px; }
+    .login .wordmark { font-size: 31px; }
+    .login .wordmark img { width: 36px; }
+    .login h1 { margin: 8px 0 20px; font-size: 15px; }
+    .login label { margin-top: 14px; }
+    .login .primary-button { margin-top: 20px; }
+}
+
 /* ── Custom scrollbars ── */
 * {
     scrollbar-width: thin;
@@ -521,17 +544,45 @@ trix-toolbar .trix-button:hover {
     border: 1px solid var(--color-border-strong);
 }
 .letter-footer button:hover { background: var(--color-surface-hover); }
+/* The perforation is cut out of the paper, so it follows the pane color. */
+.postage { position: relative; width: 204px; margin: 0 0 30px; }
+.stamp {
+    width: 100%;
+    padding: 12px;
+    background: #fffdf3;
+    --edge: radial-gradient(circle, transparent 3px, black 3.6px);
+    mask: linear-gradient(black,black) center / calc(100% - 12px) calc(100% - 12px) no-repeat,
+        var(--edge) top -6px left / 12px 12px repeat-x,
+        var(--edge) bottom -6px left / 12px 12px repeat-x,
+        var(--edge) top left -6px / 12px 12px repeat-y,
+        var(--edge) top right -6px / 12px 12px repeat-y;
+    transform: rotate(-7deg);
+}
+.postage { filter: drop-shadow(0 4px 6px #0b313523); }
+.postage svg { width: 125px; position: absolute; bottom: -8px; right: -68px; color: #174651; transform: rotate(9deg); opacity: .91; }
+.dark .postage svg { color: #c4ded6; }
 .empty-reader {
-    height: 100%;
+    min-height: 100%;
     display: grid;
     justify-items: center;
     align-content: center;
     color: var(--color-on-surface-muted);
-    padding: 28px;
+    padding: 40px 20px 9%;
     text-align: center;
 }
-.empty-reader h2 { margin: 22px 0 4px; font: 530 29px/1.25 var(--font-serif); letter-spacing: -.03em; color: var(--color-on-surface); }
-.empty-reader button { display: flex; gap: 8px; margin-top: 22px; font-size: 13px; }
+.empty-reader :is(h2,h3) { margin: 18px 0 6px; font: 540 32px/1.15 var(--font-serif); letter-spacing: -.035em; color: var(--color-on-surface); }
+.empty-reader button {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-top: 20px;
+    padding: 8px 12px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 550;
+    color: var(--ink-accent);
+}
+.empty-reader button:hover { background: var(--color-surface-hover); }
 
 /* Compose and directories */
 .composer, #contact-detail-pane > div, #event-detail-pane > div { max-width: 900px; margin-inline: auto; }

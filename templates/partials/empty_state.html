@@ -1,16 +1,9 @@
 <div class="empty-reader">
-    <svg viewBox="0 0 164 120" width="164" height="120" fill="none" aria-hidden="true">
-        <circle cx="82" cy="60" r="54" fill="var(--color-primary-surface)"/>
-        <path d="M4 69q22-25 35-6t-16 9q-6-12 28-17M125 57q30 3 34-22" stroke="var(--ink-accent)" stroke-dasharray="3 5" stroke-linecap="round"/>
-        <g transform="rotate(-10 82 60)" stroke="var(--ink-accent)" stroke-width="1.8" stroke-linejoin="round">
-            <path fill="var(--color-surface)" d="M46 49 82 24l36 25v43H46Z"/>
-            <rect x="56" y="32" width="52" height="49" rx="4" fill="var(--color-surface)"/>
-            <path d="M67 45h29m-29 8h21" opacity=".55"/>
-            <path d="m46 49 36 25 36-25v43H46Z" fill="var(--color-primary-surface)"/>
-            <path d="m46 92 36-25 36 25Z" fill="var(--color-surface)"/>
-        </g>
-    </svg>
+    {% let stamp_icon = "i-mail" %}
+    {% include "partials/postage.html" %}
     <h2>Select a message</h2>
-    <p>Choose an email from the list to read it here.</p>
-    <button type="button" onclick="document.getElementById('shortcuts-dialog').showModal()"><kbd>?</kbd> Keyboard shortcuts</button>
+    <p>Choose a message from the list to read it here.</p>
+    <button type="button" onclick="document.getElementById('shortcuts-dialog').showModal()">
+        <svg class="icon" aria-hidden="true"><use href="#i-keys"/></svg>Keyboard shortcuts <kbd>?</kbd>
+    </button>
 </div>
