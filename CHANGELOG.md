@@ -1,6 +1,6 @@
 # Missive release notes
 
-## 0.7.0 (unreleased)
+## 0.7.0 (2026-12-12)
 
 Missive now brings folders with unread mail into view and keeps the controls for composing and selecting messages within reach. The [mailbox guide](docs/mailbox.md) shows the new layout on desktop and mobile.
 
