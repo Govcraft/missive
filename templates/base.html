@@ -35,6 +35,8 @@
     });
     window.addEventListener('storage', event => {
         if (event.key === 'missive.folderView') syncFolderView();
+        if (event.key === 'theme') syncTheme();
+        if (event.key === 'missive.notifications') syncNotifications();
     });
 
     function fillAvatars(root) {
@@ -51,25 +53,33 @@
     document.addEventListener('DOMContentLoaded', () => fillAvatars(document));
     document.addEventListener('htmx:load', e => fillAvatars(e.detail.elt));
 
-    function toggleNotifications() {
-        if (!('Notification' in window)) return;
-        if (Notification.permission === 'default') {
-            Notification.requestPermission().then(updateNotificationLabel);
+    function notificationsEnabled() {
+        return 'Notification' in window && Notification.permission === 'granted' &&
+            localStorage.getItem('missive.notifications') !== 'off';
+    }
+    function syncNotifications() {
+        const toggle = document.getElementById('notify-mail');
+        if (!toggle || !('Notification' in window)) return;
+        document.getElementById('notification-settings').hidden = false;
+        toggle.checked = notificationsEnabled();
+        toggle.disabled = Notification.permission === 'denied';
+        document.getElementById('notification-help').textContent = toggle.disabled
+            ? 'Notifications are blocked. Allow them in your browser’s site settings.'
+            : 'Show an alert when Mail is open in a background tab.';
+    }
+    async function setNotifications(toggle) {
+        const enabled = toggle.checked;
+        toggle.disabled = true;
+        try {
+            if (enabled && Notification.permission === 'default') await Notification.requestPermission();
+            localStorage.setItem('missive.notifications',
+                enabled && Notification.permission === 'granted' ? 'on' : 'off');
+        } finally {
+            syncNotifications();
         }
     }
-
-    function updateNotificationLabel() {
-        var labels = document.querySelectorAll('.notification-label');
-        if (!labels.length) return;
-        if (!('Notification' in window)) { labels.forEach(el => el.parentElement.hidden = true); return; }
-        var text = 'Notifications: ';
-        if (Notification.permission === 'granted') text += 'On';
-        else if (Notification.permission === 'denied') text += 'Blocked';
-        else text += 'Off';
-        labels.forEach(function(el) { el.textContent = text; });
-    }
-
-    document.addEventListener('DOMContentLoaded', updateNotificationLabel);
+    document.addEventListener('DOMContentLoaded', syncNotifications);
+    window.addEventListener('focus', syncNotifications);
     </script>
     <title>{% block title %}Missive{% endblock %}</title>
     <script src="/static/vendor/htmx.js"></script>

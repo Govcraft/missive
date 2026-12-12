@@ -16,12 +16,6 @@
         </a>
     </nav>
     <div class="header-actions">
-        {% if active_app == "mail" %}
-        <button type="button" class="icon-button shortcuts" onclick="document.getElementById('shortcuts-dialog').showModal()" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
-            <svg class="icon" aria-hidden="true"><use href="#i-keys"/></svg>
-        </button>
-        {% endif %}
-        {% include "partials/theme_button.html" %}
         <button type="button" class="account" popovertarget="account-menu" aria-label="Account options for {{ username }}">
             <span class="avatar" data-initials="{{ username }}"></span>
             <span class="account-name">{{ username }}</span>
@@ -35,7 +29,12 @@
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
             Settings
         </button>
-        <button type="button" onclick="toggleNotifications()"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5ZM10 20q2 3 4 0"/></svg><span class="notification-label">Notifications</span></button>
+        {% if active_app == "mail" %}
+        <button type="button" aria-haspopup="dialog" aria-controls="shortcuts-dialog"
+                onclick="document.getElementById('account-menu').hidePopover(); document.getElementById('shortcuts-dialog').showModal()">
+            <svg class="icon" aria-hidden="true"><use href="#i-keys"/></svg>Keyboard shortcuts <kbd>?</kbd>
+        </button>
+        {% endif %}
         <form action="/logout" method="POST"><button type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5"/></svg>Sign out</button></form>
         <small>Missive {{ version }}</small>
     </div>

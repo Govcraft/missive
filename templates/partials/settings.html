@@ -40,6 +40,14 @@
                     </label>
                 </div>
             </fieldset>
+            <fieldset id="notification-settings" hidden>
+                <legend>Notifications</legend>
+                <label for="notify-mail">
+                    <input id="notify-mail" type="checkbox" aria-describedby="notification-help" onchange="setNotifications(this)">
+                    New mail alerts
+                </label>
+                <p id="notification-help"></p>
+            </fieldset>
         </div>
         <footer>
             <small>Saved in this browser</small>

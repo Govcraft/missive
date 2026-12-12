@@ -185,7 +185,6 @@ kbd {
 }
 .app-header nav a[aria-current] .icon { fill: var(--color-primary-surface); }
 .app-header .icon-button:hover, .app-header .account:hover { background: var(--color-surface); }
-.account::before { content: ""; position: absolute; left: -10px; height: 22px; border-left: 1px solid var(--color-border-strong); }
 .account { position: relative; }
 .header-actions { margin-left: auto; gap: 5px; }
 .account { gap: 10px; margin-left: 14px; padding: 5px 8px; border-radius: 10px; font-weight: 550; }
@@ -220,9 +219,12 @@ dialog::backdrop { backdrop-filter: blur(5px); background: #051d2966; }
 #shortcuts-dialog h3 { font: 560 26px/1.2 var(--font-serif); letter-spacing: -.025em; }
 #shortcuts-dialog button { min-width: 36px; min-height: 36px; display: grid; place-items: center; border-radius: 50%; }
 #shortcuts-dialog button:hover { background: var(--color-surface-raised); }
-#account-menu button { gap: 10px; }
+#account-menu button { gap: 12px; min-height: 44px; }
+#account-menu kbd { margin-left: auto; }
+#account-menu { max-height: calc(100dvh - var(--header) - 8px); overflow-y: auto; }
+#account-menu form { border-top: 1px solid var(--color-border); padding-top: 5px; margin-top: 5px; }
 #account-menu form button:hover { color: var(--color-danger); }
-#account-menu small { margin-top: 6px; border-radius: 0; min-height: 32px; padding-bottom: 2px; }
+#account-menu small { border-top: 0; margin-top: 0; border-radius: 0; min-height: 32px; padding-bottom: 2px; }
 #account-menu strong { background: var(--color-surface-dim); font-weight: 620; margin-bottom: 6px; }
 .avatar {
     display: inline-grid;
@@ -298,6 +300,8 @@ dialog::backdrop { backdrop-filter: blur(5px); background: #051d2966; }
 .folder-options label + label { border-top: 1px solid var(--color-border); }
 .folder-options input { accent-color: var(--color-primary); width: 17px; height: 17px; flex: none; margin-top: 2px; cursor: pointer; }
 .settings-content label:hover { background: var(--color-surface-hover); }
+#notification-settings label { align-items: center; gap: 10px; min-height: 40px; }
+#notification-settings label:has(:disabled) { cursor: default; color: var(--color-on-surface-muted); }
 #settings-dialog footer { background: var(--color-surface-dim); border-top: 1px solid var(--color-border); }
 #settings-dialog .primary-button { padding-inline: 24px; }
 @media (max-height: 640px) {
@@ -1124,7 +1128,7 @@ hr.folder-heading { border-color: var(--color-border); margin-block: 10px; }
     .wordmark img { width: 30px; }
     .header-actions { gap: 6px; }
     .account { margin: 0; padding: 4px; min-height: 44px; }
-    .account::before, .account .icon, .app-header .shortcuts, .search-field kbd { display: none; }
+    .search-field kbd { display: none; }
     .app-header nav {
         position: fixed;
         z-index: 10;

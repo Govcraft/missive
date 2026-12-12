@@ -215,8 +215,7 @@ document.body.addEventListener('htmx:afterSwap', event => {
 document.body.addEventListener('htmx:sseMessage', function(event) {
     if (event.detail.type === 'emailReceived' &&
         document.hidden &&
-        'Notification' in window &&
-        Notification.permission === 'granted') {
+        notificationsEnabled()) {
         new Notification('Missive', {
             body: 'You have new mail',
             icon: '/static/favicon.ico'
