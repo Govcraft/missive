@@ -1,0 +1,15 @@
+# Only send build inputs. Local configuration and credentials stay on the host.
+**
+!Cargo.toml
+!Cargo.lock
+!package.json
+!pnpm-lock.yaml
+!src/
+!src/**
+!templates/
+!templates/**
+!static/
+!static/**
+static/css/app.css
+static/css/trix.css
+static/js/trix.js

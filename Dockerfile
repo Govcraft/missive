@@ -1,37 +1,27 @@
-# Stage 1: Build static assets and Rust binary
-FROM rust:1-bookworm AS builder
-
-# Install Node.js and pnpm for CSS/vendor build
-RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
-    && apt-get install -y --no-install-recommends nodejs \
-    && corepack enable && corepack prepare pnpm@latest --activate \
-    && rm -rf /var/lib/apt/lists/*
-
+# Build assets with the pnpm version specified in package.json.
+FROM node:22-bookworm-slim AS assets
 WORKDIR /app
-
-# Install JS dependencies first (layer cache)
 COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile
-
-# Build CSS and vendor assets
-COPY static/css/input.css static/css/input.css
-COPY static/images/ static/images/
-COPY static/favicon.ico static/favicon.ico
+RUN corepack enable && pnpm install --frozen-lockfile
+COPY static/ static/
 COPY templates/ templates/
-RUN mkdir -p static/js static/css \
-    && pnpm run build
+RUN pnpm run build
 
+FROM rust:1-bookworm AS builder
+WORKDIR /app
 # Cache Rust dependencies (layer cache)
 COPY Cargo.toml Cargo.lock ./
 RUN mkdir src && echo 'fn main() {}' > src/main.rs \
-    && cargo build --release \
+    && cargo build --locked --release \
     && rm -rf src target/release/missive target/release/deps/missive-*
 
 # Build the actual binary (embeds static/ via rust-embed)
+COPY --from=assets /app/static/ static/
+COPY templates/ templates/
 COPY src/ src/
-RUN cargo build --release
+RUN cargo build --locked --release
 
-# Stage 2: Minimal runtime
+# Minimal runtime
 FROM debian:bookworm-slim
 
 RUN apt-get update \
