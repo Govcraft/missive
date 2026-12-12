@@ -9,17 +9,16 @@ RUN pnpm run build
 
 FROM rust:1-bookworm AS builder
 WORKDIR /app
-# Cache Rust dependencies (layer cache)
 COPY Cargo.toml Cargo.lock ./
-RUN mkdir src && echo 'fn main() {}' > src/main.rs \
-    && cargo build --locked --release \
-    && rm -rf src target/release/missive target/release/deps/missive-*
-
-# Build the actual binary (embeds static/ via rust-embed)
 COPY --from=assets /app/static/ static/
 COPY templates/ templates/
 COPY src/ src/
-RUN cargo build --locked --release
+# Cache dependencies without ever compiling a placeholder application.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/app/target \
+    touch src/main.rs && cargo build --locked --release \
+    && target/release/missive --version | grep -E '^missive [0-9]' \
+    && cp target/release/missive /app/missive
 
 # Minimal runtime
 FROM debian:bookworm-slim
@@ -30,7 +29,7 @@ RUN apt-get update \
 
 RUN useradd --system --create-home missive
 
-COPY --from=builder /app/target/release/missive /usr/local/bin/missive
+COPY --from=builder /app/missive /usr/local/bin/missive
 
 USER missive
 WORKDIR /home/missive
