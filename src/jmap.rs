@@ -1279,6 +1279,24 @@ pub async fn empty_mailbox(
     delete_emails(client, ids, source, &trash).await
 }
 
+/// Move the confirmed selection back to Inbox, rejecting stale mailbox membership.
+pub async fn move_selection_to_inbox(
+    client: &Client,
+    ids: &[EmailId],
+    source: &MailboxId,
+) -> Result<MutationOutcome, MissiveError> {
+    let inbox = find_mailbox_by_role(client, "inbox").await?;
+    if source == &inbox {
+        return Err(MissiveError::Jmap(JmapErrorKind::Unknown {
+            message: "These messages are already in Inbox.".into(),
+        }));
+    }
+    let state = selection_state(client, ids, source).await?;
+    MailChange::Move(source, &inbox)
+        .apply(client, ids, Some(state))
+        .await
+}
+
 pub async fn move_email(
     client: &Client,
     email_id: &EmailId,
@@ -1301,6 +1319,11 @@ pub async fn bulk_move_emails(
     from_mailbox_id: &MailboxId,
     to_mailbox_id: &MailboxId,
 ) -> Result<MutationOutcome, MissiveError> {
+    if from_mailbox_id == to_mailbox_id {
+        return Err(MissiveError::Jmap(JmapErrorKind::Unknown {
+            message: "Choose a different destination folder.".into(),
+        }));
+    }
     MailChange::Move(from_mailbox_id, to_mailbox_id)
         .apply(client, email_ids, None)
         .await

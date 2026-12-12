@@ -832,6 +832,10 @@ async fn apply_bulk_action(
     source: &MailboxId,
 ) -> std::result::Result<(jmap::MutationOutcome, &'static str), MissiveError> {
     let result = match action {
+        "inbox" => (
+            jmap::move_selection_to_inbox(client, ids, source).await?,
+            "moved to Inbox",
+        ),
         "empty-junk" => (
             jmap::empty_mailbox(client, ids, source, jmap::CleanupRole::Junk).await?,
             "moved to Trash",
@@ -1269,6 +1273,43 @@ mod tests {
         );
         let body = axum::body::to_bytes(response.into_body(), 4096).await?;
         assert!(!std::str::from_utf8(&body)?.contains("hx-swap-oob"));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn inbox_action_moves_only_current_members_from_any_other_folder()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        use crate::jmap::mail_tests::{folders, mock_server};
+        use serde_json::json;
+        let ids = [EmailId::from("one")];
+        for source in ["j", "t", "a", "custom"] {
+            let (client, mut calls) = mock_server(vec![
+                folders(),
+                json!([["Email/get",{"state":"checked","list":[{"id":"one","mailboxIds":{(source):true}}],"notFound":[]},"s0"]]),
+                json!([["Email/set",{"updated":{"one":null}},"s0"]]),
+            ]).await?;
+            let (result, label) =
+                apply_bulk_action(&client, "inbox", &ids, &MailboxId::from(source)).await?;
+            assert_eq!(label, "moved to Inbox");
+            result.require_all()?;
+            assert_eq!(calls.try_recv()?[0], "Mailbox/get");
+            assert_eq!(calls.try_recv()?[0], "Email/get");
+            let write = calls.try_recv()?;
+            assert_eq!(write[1]["ifInState"], "checked");
+            assert_eq!(
+                write[1]["update"]["one"],
+                json!({(format!("mailboxIds/{source}")):false,"mailboxIds/i":true})
+            );
+            assert!(write[1].get("destroy").is_none());
+        }
+        let (client, mut calls) = mock_server(vec![folders()]).await?;
+        assert!(
+            apply_bulk_action(&client, "inbox", &ids, &MailboxId::from("i"))
+                .await
+                .is_err()
+        );
+        assert_eq!(calls.try_recv()?[0], "Mailbox/get");
+        assert!(calls.try_recv().is_err());
         Ok(())
     }
 
