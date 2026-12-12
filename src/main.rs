@@ -10,7 +10,7 @@ use acton_service::session::{
 use axum::Extension;
 use clap::Parser;
 
-use crate::jmap::new_client_cache;
+use crate::session::JmapClientCache;
 
 mod assets;
 mod calendar;
@@ -45,7 +45,7 @@ pub async fn serve(
 
     info!("Missive v{}", env!("CARGO_PKG_VERSION"));
 
-    let client_cache = new_client_cache();
+    let client_cache = JmapClientCache::default();
     let broadcaster = Arc::new(SseBroadcaster::new());
 
     let mut config = cli::load_config(config_path)?;
@@ -137,7 +137,7 @@ pub async fn serve(
 }
 
 fn build_routes<S>(
-    client_cache: jmap::JmapClientCache,
+    client_cache: JmapClientCache,
     broadcaster: Arc<SseBroadcaster>,
     session_layer: SessionManagerLayer<S>,
 ) -> VersionedRoutes<MissiveConfig>

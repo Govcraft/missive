@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use crate::error::{JmapErrorKind, MissiveError};
 use crate::jmap;
-use crate::session::AuthenticatedClient;
+use crate::session::{AuthenticatedClient, SessionLifetime};
 use acton_service::prelude::*;
 use futures_util::StreamExt;
 use futures_util::stream;
@@ -38,6 +38,7 @@ fn classify_push_notification(notification: &PushNotification) -> Vec<&'static s
 /// state signals the task to exit when the SSE connection drops.
 pub async fn event_stream(
     AuthenticatedClient(client, username, _session): AuthenticatedClient,
+    Extension(lifetime): Extension<SessionLifetime>,
     Extension(broadcaster): Extension<Arc<SseBroadcaster>>,
 ) -> std::result::Result<
     Sse<impl futures_util::Stream<Item = std::result::Result<SseEvent, Infallible>>>,
@@ -88,9 +89,11 @@ pub async fn event_stream(
     let bc = broadcaster.clone();
     let user = username.clone();
     let jmap_client = client.clone();
+    let bridge_lifetime = lifetime.clone();
     let bridge = tokio::spawn(async move {
         let mut jmap_stream = std::pin::pin!(jmap_stream);
         let mut shutdown_rx = shutdown_rx;
+        let mut revoked = std::pin::pin!(bridge_lifetime.ended());
         let mut since_state = initial_email_state;
         loop {
             tokio::select! {
@@ -134,6 +137,7 @@ pub async fn event_stream(
                         None => break,
                     }
                 }
+                _ = &mut revoked => break,
                 _ = &mut shutdown_rx => {
                     info!("SSE: client disconnected, closing JMAP listener for {user}");
                     break;
@@ -162,6 +166,7 @@ pub async fn event_stream(
             }
         }
     })
+    .take_until(lifetime.ended())
     .take_until(bridge)
     .take_until(shutdown_signal());
 

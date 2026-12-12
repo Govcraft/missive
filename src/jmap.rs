@@ -1,9 +1,7 @@
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use acton_service::prelude::{debug, error, info, trace};
 use chrono::{DateTime, Local};
-use dashmap::DashMap;
 use jmap_client::{
     Set,
     client::Client,
@@ -15,6 +13,7 @@ use jmap_client::{
 use serde::{Deserialize, Serialize};
 
 use crate::error::{JmapErrorKind, MissiveError};
+use crate::sanitize::sanitize_email_html;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SearchQuery(String);
@@ -182,28 +181,6 @@ pub struct IdentityInfo {
     pub name: String,
     pub email: String,
 }
-
-pub type JmapClientCache = Arc<DashMap<String, Arc<Client>>>;
-
-pub fn new_client_cache() -> JmapClientCache {
-    Arc::new(DashMap::new())
-}
-
-pub async fn get_or_create_client(
-    cache: &JmapClientCache,
-    jmap_url: &JmapUrl,
-    username: &str,
-    password: &str,
-) -> Result<Arc<Client>, MissiveError> {
-    if let Some(client) = cache.get(username) {
-        return Ok(Arc::clone(client.value()));
-    }
-    let client = create_client(jmap_url, username, password).await?;
-    let client = Arc::new(client);
-    cache.insert(username.to_string(), Arc::clone(&client));
-    Ok(client)
-}
-use crate::sanitize::sanitize_email_html;
 
 #[derive(Debug, Clone)]
 pub struct MailboxInfo {

@@ -8,7 +8,7 @@ use super::error::CliError;
 pub enum SessionStorageKind {
     /// In-memory session storage (lost on restart, single-instance only).
     Memory,
-    /// Redis-backed session storage (persistent, multi-instance).
+    /// Redis session metadata. Authenticated clients stay in process memory.
     Redis,
 }
 

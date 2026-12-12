@@ -1,16 +1,17 @@
 use acton_service::prelude::*;
 use axum::Extension;
 use axum::response::Redirect;
-use secrecy::SecretString;
+use secrecy::{ExposeSecret, SecretString};
 
 use crate::config::MissiveConfig;
-use crate::jmap::{JmapClientCache, create_client};
-use crate::session::MissiveSession;
+use crate::error::MissiveError;
+use crate::jmap::create_client;
+use crate::session::JmapClientCache;
 
 #[derive(Deserialize)]
 pub struct LoginForm {
     pub username: String,
-    pub password: String,
+    pub password: SecretString,
 }
 
 #[derive(Template)]
@@ -22,37 +23,30 @@ struct LoginTemplate {
 pub async fn login(
     State(state): State<AppState<MissiveConfig>>,
     Extension(cache): Extension<JmapClientCache>,
-    mut session: TypedSession<MissiveSession>,
+    Extension(session): Extension<Session>,
     Form(form): Form<LoginForm>,
-) -> impl IntoResponse {
+) -> std::result::Result<Response, MissiveError> {
     let jmap_url = &state.config().custom.jmap_url;
     info!(
         "Login attempt: user={}, jmap_url={}",
         form.username, jmap_url
     );
-    match create_client(jmap_url, &form.username, &form.password).await {
+    match create_client(jmap_url, &form.username, form.password.expose_secret()).await {
         Ok(client) => {
-            cache.insert(form.username.clone(), std::sync::Arc::new(client));
-            let data = session.data_mut();
-            data.username = Some(form.username);
-            data.password = Some(SecretString::from(form.password));
-            let _ = session.save().await;
-            Redirect::to("/inbox").into_response()
+            cache.login(&session, form.username, client).await?;
+            Ok(Redirect::to("/inbox").into_response())
         }
-        Err(_) => HtmlTemplate::page(LoginTemplate {
+        Err(_) => Ok(HtmlTemplate::page(LoginTemplate {
             error: Some("Invalid credentials".to_string()),
         })
-        .into_response(),
+        .into_response()),
     }
 }
 
 pub async fn logout(
     Extension(cache): Extension<JmapClientCache>,
-    session: TypedSession<MissiveSession>,
-) -> impl IntoResponse {
-    if let Some(username) = &session.data().username {
-        cache.remove(username);
-    }
-    let _ = session.session().flush().await;
-    Redirect::to("/login")
+    Extension(session): Extension<Session>,
+) -> std::result::Result<Redirect, MissiveError> {
+    cache.logout(&session).await?;
+    Ok(Redirect::to("/login"))
 }

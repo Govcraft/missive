@@ -54,7 +54,7 @@ Missive provides a complete webmail experience with calendar and contacts, insta
 ### Operations
 
 - **Single binary** -- all static assets embedded via `rust-embed`; nothing to deploy but the executable
-- **Session backends** -- in-memory sessions for development, Redis for production persistence
+- **Session backends** -- in-memory or Redis session metadata with process-local mailbox access
 - **Health checks** -- automatic `/health` (liveness) and `/ready` (readiness) endpoints
 - **CLI tooling** -- interactive setup wizard (`missive setup`), configuration validator (`missive sanity`), and config generator (`missive config`)
 - **Structured logging** -- JSON-formatted logs with optional systemd journald integration
@@ -176,9 +176,13 @@ Place the file in any of these locations (highest priority first):
 
 ### Session Backends
 
-**In-memory** sessions work out of the box for development and single-instance deployments. Sessions are lost on restart.
+**Memory** is the default. Each login gets a new session ID and its own JMAP client. Only the client in the Missive process holds the mailbox authorization header. Both backends store an authentication marker and session metadata. Restarting Missive requires everyone to sign in again.
 
-**Redis** sessions persist across restarts and support multi-instance deployments behind a load balancer. Enable by setting `session.storage = "redis"` and providing a `redis_url`.
+Logging out closes that session’s event stream and removes its client, even if deleting the session record fails. Clients also expire after `session.expiry_secs` from login (default 86,400 seconds). If configured, `session.inactivity_timeout_secs` supplies the lifetime instead. Session metadata updates cannot extend this limit. With `expiry_secs = 0`, the browser uses a session cookie and the server retains the client for at most two weeks.
+
+**Redis** stores session metadata when you set `session.storage = "redis"` and provide a `redis_url`. Configure sticky routing for multiple instances so all requests for a session reach the process that authenticated it. A different instance will require a new login.
+
+When upgrading, invalidate old Missive session records in Redis. Earlier versions stored mailbox passwords there. Review retained snapshots and rotate affected passwords.
 
 ## Deployment
 
@@ -341,7 +345,7 @@ Browser                   Missive                        Mail Server
   |<........................|<...............................|
 ```
 
-JMAP clients are cached per user to avoid re-authentication on each request. Emails are sent using JMAP's two-step pattern: `Email/set` creates the message in Drafts, then `EmailSubmission/set` submits it and moves it to Sent.
+JMAP clients are cached per session to avoid re-authentication on each request. Emails are sent using JMAP's two-step pattern: `Email/set` creates the message in Drafts, then `EmailSubmission/set` submits it and moves it to Sent.
 
 ### Tech Stack
 

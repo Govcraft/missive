@@ -53,6 +53,7 @@ pub enum MissiveError {
     Jmap(JmapErrorKind),
     AuthFailed,
     SessionRequired,
+    SessionUnavailable,
     HttpResponse(String),
 }
 
@@ -62,6 +63,7 @@ impl std::fmt::Display for MissiveError {
             Self::Jmap(kind) => write!(f, "JMAP error: {kind}"),
             Self::AuthFailed => write!(f, "Authentication failed: invalid credentials"),
             Self::SessionRequired => write!(f, "Session required: please log in"),
+            Self::SessionUnavailable => write!(f, "Session service unavailable"),
             Self::HttpResponse(msg) => write!(f, "HTTP response error: {msg}"),
         }
     }
@@ -86,6 +88,7 @@ impl IntoResponse for MissiveError {
             MissiveError::SessionRequired => {
                 return Redirect::to("/login").into_response();
             }
+            MissiveError::SessionUnavailable => (StatusCode::SERVICE_UNAVAILABLE, self.to_string()),
             MissiveError::HttpResponse(msg) => (StatusCode::INTERNAL_SERVER_ERROR, msg.clone()),
         };
         (

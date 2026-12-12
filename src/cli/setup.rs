@@ -195,7 +195,7 @@ fn prompt_password(prompt: &str) -> Result<SecretString, CliError> {
 fn prompt_session_storage() -> Result<SessionStorageKind, CliError> {
     let items = &[
         "Memory (default, single-instance)",
-        "Redis (persistent, multi-instance)",
+        "Redis (session metadata only, requires sticky routing across instances)",
     ];
 
     let selection = Select::new()
