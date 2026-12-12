@@ -8,7 +8,7 @@ readme = "README.md"
 include = [
     "/src/**", "/templates/**", "/static/**", "/tests/**",
     "/Cargo.lock", "/rust-toolchain.toml", "/package.json", "/pnpm-lock.yaml",
-    "/scripts/vendor.mjs", "/LICENSE-APACHE", "/LICENSE-MIT", "/README.md",
+    "/scripts/vendor.mjs", "/scripts/package-release.sh", "/LICENSE-APACHE", "/LICENSE-MIT", "/README.md",
     "/CHANGELOG.md", "/docs/mailbox.md", "/docs/deployment.md", "/docs/webhooks.md",
     "/docs/releasing.md", "/branding/screenshots/*.png", "/deploy/missive.service",
     "/Dockerfile", "/.dockerignore", "/docker-compose.yml",
