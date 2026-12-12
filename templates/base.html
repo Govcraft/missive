@@ -278,22 +278,17 @@ document.body.addEventListener('bulkSelectionChanged', function() {
 
     if (!bar) return;
 
-    if (checked.length > 0) {
-        bar.classList.remove('hidden');
-        countEl.textContent = checked.length + ' selected';
-        var ids = Array.from(checked).map(function(cb) { return cb.value; }).join(',');
-        idsInput.value = ids;
-        if (activeMailbox) mailboxInput.value = activeMailbox.value;
-    } else {
-        bar.classList.add('hidden');
-    }
+    const selected = Array.from(checked, cb => cb.value);
+    idsInput.value = selected.join(',');
+    mailboxInput.value = selected.length ? activeMailbox?.value || '' : '';
+    countEl.textContent = selected.length + ' selected';
+    bar.classList.toggle('hidden', !selected.length);
 });
 
-// Clear bulk selection when email list is refreshed
+// Recompute after a list replacement, including when no rows remain.
 document.body.addEventListener('htmx:afterSwap', function(event) {
     if (event.detail.target.id === 'email-list-pane') {
-        var bar = document.getElementById('bulk-actions-bar');
-        if (bar) bar.classList.add('hidden');
+        document.body.dispatchEvent(new Event('bulkSelectionChanged'));
     }
 });
 
