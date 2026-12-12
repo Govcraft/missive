@@ -92,6 +92,19 @@ pub struct ComposeFormData {
     pub attachments_json: String,
 }
 
+/// Return one snapshot of all unread IDs, independent of the rendered page.
+pub async fn unread_ids(
+    AuthenticatedClient(client, _, _): AuthenticatedClient,
+    Query(params): Query<EmailListParams>,
+) -> std::result::Result<impl IntoResponse, MissiveError> {
+    let search = params.search.as_deref().and_then(SearchQuery::new);
+    let ids = jmap::fetch_unread_ids(&client, &params.mailbox_id, search.as_ref()).await?;
+    Ok((
+        [(axum::http::header::CACHE_CONTROL, "no-store")],
+        axum::Json(ids),
+    ))
+}
+
 pub async fn list_emails(
     State(state): State<AppState<MissiveConfig>>,
     AuthenticatedClient(client, _, _): AuthenticatedClient,

@@ -5,6 +5,7 @@ use chrono::{DateTime, Local};
 use jmap_client::{
     Set,
     client::Client,
+    core::query::{Filter, QueryResponse},
     email::{self, Email, EmailAddress, EmailBodyPart},
     identity,
     mailbox::{self, Role},
@@ -362,6 +363,80 @@ fn collect_children(
     }
 }
 
+async fn query_emails(
+    client: &Client,
+    filter: Filter<email::query::Filter>,
+    position: usize,
+    limit: usize,
+) -> Result<QueryResponse, MissiveError> {
+    let mut request = client.build();
+    request
+        .query_email()
+        .filter(filter)
+        .sort([email::query::Comparator::received_at().descending()])
+        .position(i32::try_from(position).map_err(|_| selection_changed())?)
+        .limit(limit)
+        .calculate_total(true);
+    request.send_single::<QueryResponse>().await.map_err(|e| {
+        MissiveError::Jmap(JmapErrorKind::QueryFailed {
+            method: "Email/query".to_owned(),
+            message: e.to_string(),
+        })
+    })
+}
+
+fn selection_changed() -> MissiveError {
+    MissiveError::Jmap(JmapErrorKind::Unknown {
+        message: "Selection changed. Refresh the folder and select the messages again.".into(),
+    })
+}
+
+/// Query IDs only. A server may cap a page below the requested limit, so use
+/// the actual result length and never combine pages from different states.
+pub async fn fetch_unread_ids(
+    client: &Client,
+    mailbox_id: &MailboxId,
+    search: Option<&SearchQuery>,
+) -> Result<Vec<EmailId>, MissiveError> {
+    let filter = Filter::and([
+        build_email_filter(mailbox_id, search),
+        email::query::Filter::not_keyword("$seen").into(),
+    ]);
+    let mut ids = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut state = None;
+    let mut total = None;
+    loop {
+        let mut page = query_emails(client, filter.clone(), ids.len(), 500).await?;
+        if usize::try_from(page.position()).ok() != Some(ids.len())
+            || page.query_state().is_empty()
+            || state
+                .as_deref()
+                .is_some_and(|previous| previous != page.query_state())
+            || total
+                .zip(page.total())
+                .is_some_and(|(before, now)| before != now)
+        {
+            return Err(selection_changed());
+        }
+        state = Some(page.take_query_state());
+        total = total.or(page.total());
+        let empty = page.ids().is_empty();
+        for id in page.take_ids() {
+            if id.is_empty() || id.contains(',') || !seen.insert(id.clone()) {
+                return Err(selection_changed());
+            }
+            ids.push(EmailId::from(id));
+        }
+        if total.is_some_and(|n| ids.len() > n || (empty && ids.len() < n)) {
+            return Err(selection_changed());
+        }
+        if empty || total == Some(ids.len()) {
+            return Ok(ids);
+        }
+    }
+}
+
 pub async fn fetch_emails(
     client: &Client,
     mailbox_id: &MailboxId,
@@ -372,24 +447,13 @@ pub async fn fetch_emails(
     trace!(
         "Fetching emails: mailbox_id={mailbox_id}, position={position}, limit={limit}, search={search:?}"
     );
-    let mut request = client.build();
-    let query_req = request.query_email();
-    query_req.filter(build_email_filter(mailbox_id, search));
-    query_req.sort([email::query::Comparator::received_at().descending()]);
-    query_req.position(position as i32);
-    query_req.limit(limit);
-    query_req.calculate_total(true);
-
-    let query_response = request
-        .send_single::<jmap_client::core::query::QueryResponse>()
-        .await
-        .map_err(|e| {
-            error!("JMAP email query error: {e}");
-            MissiveError::Jmap(JmapErrorKind::QueryFailed {
-                method: "Email/query".to_string(),
-                message: e.to_string(),
-            })
-        })?;
+    let query_response = query_emails(
+        client,
+        build_email_filter(mailbox_id, search),
+        position,
+        limit,
+    )
+    .await?;
 
     let ids: Vec<&str> = query_response.ids().iter().map(|s| s.as_str()).collect();
     trace!("Email query returned {} ids", ids.len());

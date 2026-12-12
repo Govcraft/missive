@@ -151,6 +151,7 @@ where
             router
                 .route("/mailboxes", get(routes::mailboxes::list_mailboxes))
                 .route("/emails", get(routes::emails::list_emails))
+                .route("/emails/unread-ids", get(routes::emails::unread_ids))
                 .route("/emails/bulk", post(routes::emails::bulk_action))
                 .route(
                     "/emails/{id}",

@@ -241,3 +241,84 @@ async fn partial_changes_report_rejected_and_missing_ids() -> TestResult {
     }
     Ok(())
 }
+
+fn query_page(position: usize, state: &str, ids: &[&str], total: Option<usize>) -> Value {
+    json!([["Email/query", {
+        "accountId":"a", "queryState":state, "position":position,
+        "ids":ids, "total":total
+    }, "s0"]])
+}
+
+#[tokio::test]
+async fn unread_selection_queries_every_matching_id_without_fetching_bodies() -> TestResult {
+    let (client, mut calls) = mock_server(vec![
+        query_page(0, "same", &["first", "second"], Some(3)),
+        query_page(2, "same", &["third"], Some(3)),
+    ])
+    .await?;
+    let ids = fetch_unread_ids(
+        &client,
+        &MailboxId::from("work"),
+        SearchQuery::new("  report  ").as_ref(),
+    )
+    .await?;
+    assert_eq!(ids, ["first", "second", "third"].map(EmailId::from));
+    for position in [0, 2] {
+        let call = calls.try_recv()?;
+        assert_eq!(call[0], "Email/query");
+        assert_eq!(call[1]["position"], position);
+        assert_eq!(
+            call[1]["filter"],
+            json!({"operator":"AND","conditions":[
+                {"operator":"AND","conditions":[{"inMailbox":"work"},{"text":"report"}]},
+                {"notKeyword":"$seen"}
+            ]})
+        );
+    }
+    assert!(calls.try_recv().is_err());
+    Ok(())
+}
+
+#[tokio::test]
+async fn unread_selection_accepts_empty_results_and_servers_without_totals() -> TestResult {
+    let (client, mut calls) = mock_server(vec![
+        query_page(0, "one", &[], Some(0)),
+        query_page(0, "two", &["first"], None),
+        query_page(1, "two", &[], None),
+    ])
+    .await?;
+    let inbox = MailboxId::from("inbox");
+    assert!(fetch_unread_ids(&client, &inbox, None).await?.is_empty());
+    assert_eq!(
+        calls.try_recv()?[1]["filter"],
+        json!({"operator":"AND","conditions":[
+            {"inMailbox":"inbox"}, {"notKeyword":"$seen"}
+        ]})
+    );
+    assert_eq!(
+        fetch_unread_ids(&client, &inbox, None).await?,
+        [EmailId::from("first")]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn unread_selection_rejects_stale_or_incomplete_pages() -> TestResult {
+    for last in [
+        query_page(1, "changed", &["second"], Some(2)),
+        query_page(1, "same", &["first"], Some(2)),
+        query_page(1, "same", &[], Some(2)),
+        query_page(0, "same", &["second"], Some(2)),
+        query_page(1, "same", &["second"], Some(3)),
+        json!([["error",{"type":"serverFail"},"s0"]]),
+    ] {
+        let (client, _) =
+            mock_server(vec![query_page(0, "same", &["first"], Some(2)), last]).await?;
+        assert!(
+            fetch_unread_ids(&client, &MailboxId::from("work"), None)
+                .await
+                .is_err()
+        );
+    }
+    Ok(())
+}
