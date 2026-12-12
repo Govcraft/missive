@@ -41,13 +41,13 @@ Missive provides a complete webmail experience with calendar and contacts, insta
 
 - **Calendar view** -- browse and manage calendar events
 - **Contact management** -- view and organize contacts
-- **Unified navigation** -- switch between Mail, Calendar, and Contacts from the sidebar
+- **Unified navigation** -- switch between Mail, Calendar, and Contacts in the desktop header or the bottom bar on phones
 
 ### Experience
 
 - **Progressive web app** -- installable on desktop and mobile for an app-like experience
-- **Mobile responsive** -- fully functional on phones and tablets
-- **Dark mode** -- system-aware theme with manual toggle
+- **Responsive layout** -- read one message at a time on phones and return to your place in the list
+- **Dark mode** -- follow your system theme or switch manually. HTML mail keeps a light background by default so dark text stays legible.
 - **Keyboard shortcuts** -- navigate, compose, reply, delete, and archive without a mouse
 - **Browser notifications** -- opt-in push notifications for new mail arrivals
 
@@ -70,29 +70,30 @@ Missive provides a complete webmail experience with calendar and contacts, insta
 ### Inbox
 
 <p align="center">
-  <img src="branding/screenshots/inbox-light.png" alt="Missive inbox — three-pane layout with mailbox sidebar, message list, and reading pane" width="800">
+  <img src="branding/screenshots/inbox-light.png" alt="Light inbox with folders, message list, and an open message" width="800">
+  <img src="branding/screenshots/inbox-dark.png" alt="Dark inbox with a light HTML newsletter" width="800">
 </p>
 
 ### Calendar
 
 <p>
-  <img src="branding/screenshots/calendar-light.png" alt="Missive calendar — light mode with event detail" width="49%">
-  <img src="branding/screenshots/calendar-dark.png" alt="Missive calendar — dark mode with event detail" width="49%">
+  <img src="branding/screenshots/calendar-light.png" alt="Calendar in light mode with event detail" width="49%">
+  <img src="branding/screenshots/calendar-dark.png" alt="Calendar in dark mode with event detail" width="49%">
 </p>
 
 ### Contacts
 
 <p>
-  <img src="branding/screenshots/contacts-light.png" alt="Missive contacts — light mode with contact detail" width="49%">
-  <img src="branding/screenshots/contacts-dark.png" alt="Missive contacts — dark mode with contact detail" width="49%">
+  <img src="branding/screenshots/contacts-light.png" alt="Contacts in light mode with contact detail" width="49%">
+  <img src="branding/screenshots/contacts-dark.png" alt="Contacts in dark mode with contact detail" width="49%">
 </p>
 
 ### Mobile
 
 <p align="center">
-  <img src="branding/screenshots/mobile-light.png" alt="Missive mobile — light mode inbox" width="280">
-  &nbsp;&nbsp;
-  <img src="branding/screenshots/mobile-dark.png" alt="Missive mobile — dark mode inbox" width="280">
+  <img src="branding/screenshots/mobile-light.png" alt="Mobile inbox in light mode" width="31%">
+  <img src="branding/screenshots/mobile-dark.png" alt="Mobile inbox in dark mode" width="31%">
+  <img src="branding/screenshots/mobile-reader.png" alt="Reading an HTML newsletter on a phone in dark mode" width="31%">
 </p>
 
 ## Getting Started
