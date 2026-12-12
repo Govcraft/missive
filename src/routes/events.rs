@@ -81,16 +81,14 @@ pub async fn event_stream(
     }
 
     // Get initial email state for detecting new emails vs updates
-    let initial_email_state = jmap::get_email_state(&client)
-        .await
-        .unwrap_or_default();
+    let initial_email_state = jmap::get_email_state(&client).await.unwrap_or_default();
     info!("SSE: initial email state for {username}: {initial_email_state}");
 
     // Spawn a task that bridges JMAP EventSource → SseBroadcaster channel
     let bc = broadcaster.clone();
     let user = username.clone();
     let jmap_client = client.clone();
-    tokio::spawn(async move {
+    let bridge = tokio::spawn(async move {
         let mut jmap_stream = std::pin::pin!(jmap_stream);
         let mut shutdown_rx = shutdown_rx;
         let mut since_state = initial_email_state;
@@ -145,41 +143,51 @@ pub async fn event_stream(
         info!("SSE: JMAP EventSource stream ended for {user}");
     });
 
-    // Convert broadcast receiver into SSE stream using unfold (per the docs).
-    // The shutdown_tx is carried in the state so it drops when the stream ends.
-    // A Ctrl+C listener ensures the stream terminates during graceful shutdown,
-    // which drops shutdown_tx and signals the spawned JMAP task to exit.
-    let stream = stream::unfold(
-        (rx, Some(shutdown_tx)),
-        |(mut rx, shutdown_tx)| async move {
-            loop {
-                tokio::select! {
-                    result = rx.recv() => {
-                        match result {
-                            Ok(msg) => {
-                                let mut event = SseEvent::default().data(msg.data);
-                                if let Some(event_type) = msg.event_type {
-                                    event = event.event(event_type);
-                                }
-                                return Some((Ok(event), (rx, shutdown_tx)));
-                            }
-                            Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
-                                warn!("SSE: broadcast receiver lagged, skipped {n} message(s)");
-                                continue;
-                            }
-                            Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
-                        }
+    // The browser reconnects when its JMAP bridge ends. Closing the browser
+    // stream drops shutdown_tx, so the bridge also stops on disconnect.
+    let stream = stream::unfold((rx, shutdown_tx), |(mut rx, shutdown_tx)| async move {
+        loop {
+            match rx.recv().await {
+                Ok(msg) => {
+                    let mut event = SseEvent::default().data(msg.data);
+                    if let Some(event_type) = msg.event_type {
+                        event = event.event(event_type);
                     }
-                    _ = tokio::signal::ctrl_c() => {
-                        info!("SSE: shutdown signal received, closing SSE stream");
-                        return None;
-                    }
+                    return Some((Ok(event), (rx, shutdown_tx)));
                 }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
+                    warn!("SSE: broadcast receiver lagged, skipped {n} message(s)");
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
             }
-        },
-    );
+        }
+    })
+    .take_until(bridge)
+    .take_until(shutdown_signal());
 
     Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
+}
+
+// Axum drains active response bodies during shutdown. End long-lived SSE
+// responses on the same signals Acton handles, including systemd's SIGTERM.
+async fn shutdown_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        match signal(SignalKind::terminate()) {
+            Ok(mut terminate) => {
+                tokio::select! {
+                    _ = terminate.recv() => {}
+                    _ = tokio::signal::ctrl_c() => {}
+                }
+                return;
+            }
+            Err(e) => warn!("SSE: could not listen for SIGTERM: {e}"),
+        }
+    }
+    if let Err(e) = tokio::signal::ctrl_c().await {
+        warn!("SSE: could not listen for Ctrl+C: {e}");
+    }
 }
 
 #[cfg(test)]
