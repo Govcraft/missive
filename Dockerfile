@@ -6,6 +6,7 @@ RUN corepack enable && pnpm install --frozen-lockfile
 COPY scripts/vendor.mjs scripts/vendor.mjs
 COPY static/ static/
 COPY templates/ templates/
+COPY src/routes/ src/routes/
 RUN pnpm run build
 
 FROM rust:1-bookworm AS builder
