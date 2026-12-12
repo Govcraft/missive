@@ -141,9 +141,7 @@ fn prompt_jmap_url() -> Result<String, CliError> {
         .with_prompt("JMAP server URL")
         .default("https://mail.example.com".to_string())
         .validate_with(|input: &String| -> Result<(), String> {
-            JmapUrl::parse(input)
-                .map(|_| ())
-                .map_err(|e| e.to_string())
+            JmapUrl::parse(input).map(|_| ()).map_err(|e| e.to_string())
         })
         .interact_text()
         .map_err(|_| CliError::SetupCancelled)

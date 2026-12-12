@@ -63,10 +63,7 @@ pub async fn list_contacts(
 
     let groups = contacts::group_contacts_alphabetically(summaries);
 
-    Ok(HtmlTemplate::page(ContactListTemplate {
-        groups,
-        search,
-    }))
+    Ok(HtmlTemplate::page(ContactListTemplate { groups, search }))
 }
 
 pub async fn get_contact(

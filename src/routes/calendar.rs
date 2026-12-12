@@ -4,7 +4,7 @@ use askama::Template;
 use chrono::{Datelike, Local, NaiveDate};
 
 use crate::calendar::{
-    self, CalendarEventId, CalendarMonth, EventDetail, EventFormData, EventSummary, DAY_NAMES,
+    self, CalendarEventId, CalendarMonth, DAY_NAMES, EventDetail, EventFormData, EventSummary,
 };
 use crate::error::MissiveError;
 use crate::session::AuthenticatedClient;
