@@ -38,20 +38,16 @@
             <button type="button"
                     hx-get="/api/v1/calendar/events?date={{ day.date.format("%Y-%m-%d") }}"
                     aria-label="{{ day.date.format("%B %-d, %Y") }}"
-                    aria-pressed="false"
+                    aria-pressed="{{ day.is_selected }}"
+                    {% if day.is_today %}aria-current="date"{% endif %}
                     onclick="this.closest('#calendar-mini').querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false'); this.setAttribute('aria-pressed','true')"
                     hx-target="#event-directory"
                     hx-swap="innerHTML"
                     class="relative mx-auto flex size-8 items-center justify-center rounded-full transition-colors
-                        {% if day.is_selected %}bg-surface-invert text-on-surface-invert font-semibold
-                        {% else %}{% if day.is_today %}bg-sky-800 text-sky-200 font-semibold
-                        {% else %}{% if day.is_current_month %}text-on-surface hover:bg-surface-hover
-                        {% else %}text-on-surface-faint hover:bg-surface-hover
-                        {% endif %}{% endif %}{% endif %}">
+                        {% if day.is_current_month %}text-on-surface{% else %}text-on-surface-faint{% endif %} hover:bg-surface-hover">
                 {{ day.day }}
                 {% if day.has_events %}
-                <span class="absolute -bottom-0.5 left-1/2 -translate-x-1/2 size-1.5 rounded-full
-                    {% if day.is_selected || day.is_today %}bg-on-surface-invert{% else %}bg-accent{% endif %}"></span>
+                <span class="absolute bottom-0.5 left-1/2 -translate-x-1/2 size-1 rounded-full bg-accent"></span>
                 {% endif %}
             </button>
         </div>

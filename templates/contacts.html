@@ -22,15 +22,15 @@
                     New contact
                 </button>
             </div>
-            <div class="px-4 pb-3">
+            <label class="search-field">
+                <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
                 <input type="search" id="contact-search-input" name="search"
-                       placeholder="Search contacts..."
+                       placeholder="Search contacts" aria-label="Search contacts"
                        hx-get="/api/v1/contacts"
                        hx-trigger="input changed delay:300ms, search"
                        hx-target="#contact-directory"
-                       hx-swap="innerHTML"
-                       class="w-full rounded-md bg-surface px-3 py-1.5 text-sm text-on-surface outline-1 -outline-offset-1 outline-border-strong placeholder:text-on-surface-faint focus:outline-2 focus:-outline-offset-2 focus:outline-ring" />
-            </div>
+                       hx-swap="innerHTML" />
+            </label>
             <div id="contact-directory" class="flex-1 overflow-y-auto"
                  hx-get="/api/v1/contacts"
                  hx-trigger="load, contactsUpdated from:body"
