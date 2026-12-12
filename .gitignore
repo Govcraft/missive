@@ -22,3 +22,6 @@ Taskfile.yml
 
 # Rust
 target/
+
+# Local server settings and webhook credentials
+/config.toml
