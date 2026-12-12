@@ -69,6 +69,10 @@ Missive provides a complete webmail experience with calendar and contacts, insta
 
 ### Inbox
 
+Compose stays above the folder list as you scroll. By default, the sidebar shows standard mailboxes, the selected folder, and custom folders with unread messages. An unread subfolder shows its parent path even if the parent has no unread mail.
+
+To see every folder, open your account menu and choose **Settings → Mailbox folders → Show all folders**. Missive remembers this choice in your browser.
+
 <p align="center">
   <img src="branding/screenshots/inbox-light.png" alt="Light inbox with folders, message list, and an open message" width="800">
   <img src="branding/screenshots/inbox-dark.png" alt="Dark inbox with a light HTML newsletter" width="800">
