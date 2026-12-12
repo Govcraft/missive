@@ -1,6 +1,18 @@
 [package]
 name = "missive"
-version = "0.6.0"
+version = "0.7.0"
+description = "Self-hosted webmail, calendar and contacts for JMAP servers"
+repository = "https://github.com/Govcraft/missive"
+readme = "README.md"
+# Include generated assets even though Git ignores them. Build with pnpm first.
+include = [
+    "/src/**", "/templates/**", "/static/**", "/tests/**",
+    "/Cargo.lock", "/rust-toolchain.toml", "/package.json", "/pnpm-lock.yaml",
+    "/scripts/vendor.mjs", "/LICENSE-APACHE", "/LICENSE-MIT", "/README.md",
+    "/CHANGELOG.md", "/docs/mailbox.md", "/docs/deployment.md", "/docs/webhooks.md",
+    "/docs/releasing.md", "/branding/screenshots/*.png", "/deploy/missive.service",
+    "/Dockerfile", "/.dockerignore", "/docker-compose.yml",
+]
 edition = "2024"
 license = "MIT OR Apache-2.0"
 

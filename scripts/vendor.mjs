@@ -2,6 +2,7 @@ import { copyFile, mkdir } from 'node:fs/promises';
 
 const assets = {
     'trix/dist/trix.umd.min.js': 'js/trix.js',
+    'trix/LICENSE': 'vendor/trix-LICENSE',
     'trix/dist/trix.css': 'css/trix.css',
     'htmx.org/dist/htmx.min.js': 'vendor/htmx.js',
     'htmx-ext-sse/dist/sse.min.js': 'vendor/sse.js',

@@ -33,6 +33,8 @@ RUN useradd --system --create-home missive
 
 COPY --from=builder /app/missive /usr/local/bin/missive
 
+COPY LICENSE-APACHE LICENSE-MIT /usr/share/doc/missive/
+
 USER missive
 WORKDIR /home/missive
 

@@ -1,5 +1,7 @@
 # Only send build inputs. Local configuration and credentials stay on the host.
 **
+!LICENSE-APACHE
+!LICENSE-MIT
 !Cargo.toml
 !Cargo.lock
 !package.json

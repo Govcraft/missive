@@ -1,8 +1,7 @@
 {
+  "private": true,
   "name": "missive",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "version": "0.7.0",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "build:css": "pnpm run build:vendor && tailwindcss -i static/css/input.css -o static/css/app.css --minify",
@@ -10,8 +9,6 @@
     "build:vendor": "node scripts/vendor.mjs",
     "build": "pnpm run build:css"
   },
-  "keywords": [],
-  "author": "",
   "license": "MIT OR Apache-2.0",
   "packageManager": "pnpm@10.30.3",
   "devDependencies": {
