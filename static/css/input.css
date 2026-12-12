@@ -554,7 +554,12 @@ hr.folder-heading { border-color: var(--color-border); margin-block: 10px; }
     box-shadow: 0 0 0 3px var(--color-primary-surface);
 }
 .search-field:focus-within kbd { display: none; }
-#email-list-pane { margin-top: 5px; overscroll-behavior: contain; }
+#email-list-pane {
+    --selection-height: 40px;
+    margin-top: 5px;
+    overscroll-behavior: contain;
+    scroll-padding-top: var(--selection-height);
+}
 .selection-line, .selection-line label {
     display: flex;
     gap: 9px;
@@ -564,7 +569,12 @@ hr.folder-heading { border-color: var(--color-border); margin-block: 10px; }
     font-weight: 550;
 }
 .selection-line {
-    padding: 10px 22px;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--color-surface-dim);
+    min-height: var(--selection-height);
+    padding: 0 22px;
     justify-content: space-between;
     border-bottom: 1px solid var(--color-border);
 }
@@ -1136,6 +1146,7 @@ hr.folder-heading { border-color: var(--color-border); margin-block: 10px; }
     .mailbox-item, #custom-folders .mailbox-item { min-height: 47px; font-size: 16px; }
     .search-field { min-height: 44px; margin-inline: 16px; }
     .search-field input, #contact-search-input, #message-menu select { font-size: 16px; }
+    #email-list-pane { --selection-height: 45px; }
     .selection-line { padding: 0 18px; font-size: 13px; }
     .selection-line label { min-height: 44px; }
     .selection-avatar { min-width: 44px; min-height: 44px; margin-top: 12px; }

@@ -66,3 +66,34 @@ test('the selection toolbar sends the selected IDs and can clear without a reque
     assert.equal(await page.inputValue('#bulk-email-ids'), '');
     assert.deepEqual(submissions, [{ mailbox_id: 'inbox', email_ids: 'one', action: 'read' }]);
 });
+
+test('Select all and the count stay pinned across message pages', async t => {
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const css = await readFile('static/css/input.css', 'utf8');
+    const template = await readFile('templates/partials/email_list.html', 'utf8');
+    const controls = template.match(/<div class="selection-line">[\s\S]*?<\/div>/)[0]
+        .replace(/\{% if let[\s\S]*<\/div>/, '<span>20 messages</span></div>');
+    const rows = '<li class="email-row" style="height:72px"><a href="#">Message</a></li>'.repeat(10);
+    const batch = controls + `<ul class="messages">${rows}</ul>`;
+    for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: 600 });
+        await page.setContent(`<style>${css}</style>
+            <div id="email-list-pane" style="height:300px;overflow:auto">${batch}${batch}</div>`);
+        const list = page.locator('#email-list-pane');
+        const header = list.locator('.selection-line:visible');
+        assert.equal(await header.count(), 1);
+        const checkbox = header.locator('.select-all');
+        const count = header.locator('span');
+        const positions = async () => [(await checkbox.boundingBox()).y, (await count.boundingBox()).y];
+        const before = await positions();
+        assert.ok(await list.evaluate(el => { el.scrollTop = el.scrollHeight; return el.scrollTop; }));
+        assert.deepEqual(await positions(), before);
+        await checkbox.check({ trial: true });
+        const row = list.locator('.email-row').nth(1);
+        await row.evaluate(el => el.scrollIntoView({ block: 'nearest' }));
+        const box = await header.boundingBox();
+        assert.ok((await row.boundingBox()).y >= box.y + box.height - 1);
+    }
+});
