@@ -1,71 +1,30 @@
-<div id="bulk-actions-bar" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-lg bg-neutral-950 px-4 py-3 shadow-xl">
-    <span id="bulk-count" class="text-sm text-white">0 selected</span>
-    <form class="inline-flex">
-        <input type="hidden" name="mailbox_id" id="bulk-mailbox-id" value="" />
-        <input type="hidden" name="email_ids" id="bulk-email-ids" value="" />
-
-        <span class="isolate inline-flex rounded-md shadow-xs">
-            <button type="submit" formaction="javascript:void(0)"
-                    class="relative inline-flex items-center rounded-l-md bg-neutral-800 px-3 py-2 text-xs font-medium text-white inset-ring-1 inset-ring-neutral-700 hover:bg-neutral-700 focus:z-10 transition-colors"
-                    hx-post="/api/v1/emails/bulk"
-                    hx-target="#email-detail-pane"
-                    hx-swap="innerHTML"
-                    hx-include="#bulk-email-ids, #bulk-mailbox-id"
-                    hx-vals='{"action": "delete"}'
-                    hx-confirm="Delete selected emails? Messages in Trash will be permanently deleted.">
-                Delete
-            </button>
-            <button type="submit" formaction="javascript:void(0)"
-                    class="relative -ml-px inline-flex items-center bg-neutral-800 px-3 py-2 text-xs font-medium text-white inset-ring-1 inset-ring-neutral-700 hover:bg-neutral-700 focus:z-10 transition-colors"
-                    hx-post="/api/v1/emails/bulk"
-                    hx-target="#email-detail-pane"
-                    hx-swap="innerHTML"
-                    hx-include="#bulk-email-ids, #bulk-mailbox-id"
-                    hx-vals='{"action": "archive"}'>
-                Archive
-            </button>
-            <button type="submit" formaction="javascript:void(0)"
-                    class="relative -ml-px inline-flex items-center rounded-r-md bg-neutral-800 px-3 py-2 text-xs font-medium text-white inset-ring-1 inset-ring-neutral-700 hover:bg-neutral-700 focus:z-10 transition-colors"
-                    hx-post="/api/v1/emails/bulk"
-                    hx-target="#email-detail-pane"
-                    hx-swap="innerHTML"
-                    hx-include="#bulk-email-ids, #bulk-mailbox-id"
-                    hx-vals='{"action": "spam"}'>
-                Spam
-            </button>
-        </span>
-
-        <span class="isolate inline-flex rounded-md shadow-xs ml-2">
-            <button type="submit" formaction="javascript:void(0)"
-                    class="relative inline-flex items-center rounded-l-md bg-neutral-800 px-3 py-2 text-xs font-medium text-white inset-ring-1 inset-ring-neutral-700 hover:bg-neutral-700 focus:z-10 transition-colors"
-                    hx-post="/api/v1/emails/bulk"
-                    hx-target="#email-detail-pane"
-                    hx-swap="innerHTML"
-                    hx-include="#bulk-email-ids, #bulk-mailbox-id"
-                    hx-vals='{"action": "read"}'>
-                Mark read
-            </button>
-            <button type="submit" formaction="javascript:void(0)"
-                    class="relative -ml-px inline-flex items-center rounded-r-md bg-neutral-800 px-3 py-2 text-xs font-medium text-white inset-ring-1 inset-ring-neutral-700 hover:bg-neutral-700 focus:z-10 transition-colors"
-                    hx-post="/api/v1/emails/bulk"
-                    hx-target="#email-detail-pane"
-                    hx-swap="innerHTML"
-                    hx-include="#bulk-email-ids, #bulk-mailbox-id"
-                    hx-vals='{"action": "unread"}'>
-                Mark unread
-            </button>
-        </span>
-
-        <span class="isolate inline-flex rounded-md shadow-xs ml-2">
-            <button type="submit" formaction="javascript:void(0)"
-                    class="relative inline-flex items-center rounded-md bg-neutral-800 px-3 py-2 text-xs font-medium text-white inset-ring-1 inset-ring-neutral-700 hover:bg-neutral-700 focus:z-10 transition-colors"
-                    hx-post="/api/v1/emails/bulk"
-                    hx-target="#email-detail-pane"
-                    hx-swap="innerHTML"
-                    hx-include="#bulk-email-ids, #bulk-mailbox-id"
-                    hx-vals='{"action": "flag"}'>
-                Star
-            </button>
-        </span>
-    </form>
+<div id="bulk-actions-bar" class="hidden">
+    <div class="selection-summary">
+        <span id="bulk-count" role="status">0 selected</span>
+        <button type="button" onclick="clearSelection()">Clear selection</button>
+    </div>
+    <input type="hidden" name="mailbox_id" id="bulk-mailbox-id" value="">
+    <input type="hidden" name="email_ids" id="bulk-email-ids" value="">
+    <div class="selection-tools" role="group" aria-label="Selected messages"
+         hx-target="#email-detail-pane" hx-include="#bulk-email-ids, #bulk-mailbox-id">
+        <button type="button" hx-post="/api/v1/emails/bulk" hx-vals='{"action":"read"}' aria-label="Mark read">
+            <svg class="icon" aria-hidden="true"><use href="#i-open"/></svg>Read
+        </button>
+        <button type="button" hx-post="/api/v1/emails/bulk" hx-vals='{"action":"unread"}' aria-label="Mark unread">
+            <svg class="icon" aria-hidden="true"><use href="#i-mail"/></svg>Unread
+        </button>
+        <button type="button" hx-post="/api/v1/emails/bulk" hx-vals='{"action":"flag"}'>
+            <svg class="icon" aria-hidden="true"><use href="#i-star"/></svg>Star
+        </button>
+        <button type="button" hx-post="/api/v1/emails/bulk" hx-vals='{"action":"archive"}'>
+            <svg class="icon" aria-hidden="true"><use href="#i-archive"/></svg>Archive
+        </button>
+        <button type="button" hx-post="/api/v1/emails/bulk" hx-vals='{"action":"spam"}'>
+            <svg class="icon" aria-hidden="true"><use href="#i-junk"/></svg>Spam
+        </button>
+        <button type="button" hx-post="/api/v1/emails/bulk" hx-vals='{"action":"delete"}'
+                hx-confirm="Delete selected emails? Messages in Trash will be permanently deleted.">
+            <svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>Delete
+        </button>
+    </div>
 </div>

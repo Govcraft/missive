@@ -134,6 +134,10 @@ document.addEventListener('keydown', function(e) {
     }
 
     // Don't intercept typing in inputs (after compose-specific handling)
+    if (e.key === 'Escape' && e.target.matches?.('.bulk-checkbox, .select-all')) {
+        clearSelection();
+        return;
+    }
     if (isInput || e.metaKey || e.ctrlKey || e.altKey) return;
 
     var key = e.key;
@@ -154,7 +158,8 @@ document.addEventListener('keydown', function(e) {
     // Escape — close modal or clear detail pane
     if (key === 'Escape') {
         if (dialog && dialog.open) return; // browser handles closing the dialog
-        if (detailPane && !composeForm) closeMessage();
+        if (document.querySelector('.bulk-checkbox:checked')) clearSelection();
+        else if (detailPane && !composeForm) closeMessage();
         return;
     }
 
@@ -237,6 +242,11 @@ document.addEventListener('keydown', function(e) {
         if (btn) btn.click();
     }
 });
+function clearSelection() {
+    document.querySelectorAll('.bulk-checkbox:checked').forEach(box => box.checked = false);
+    document.body.dispatchEvent(new Event('bulkSelectionChanged'));
+}
+
 // Bulk selection management
 document.body.addEventListener('bulkSelectionChanged', function() {
     var checked = document.querySelectorAll('.bulk-checkbox:checked');

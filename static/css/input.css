@@ -250,6 +250,7 @@ kbd {
 
 /* Sign in */
 .login {
+    color: var(--color-on-surface);
     min-height: 100dvh;
     display: grid;
     place-items: center;
@@ -915,11 +916,44 @@ kbd {
     .profile-tools [title=Delete] span { position: absolute; clip-path: inset(50%); }
 }
 
-#bulk-actions-bar { max-width: calc(100vw - 32px); bottom: calc(16px + var(--bottom)); background: #10232c; color: #fff; }
-#bulk-actions-bar form { overflow-x: auto; gap: 6px; }
-#bulk-actions-bar button { white-space: nowrap; min-height: 40px; background: #233b46; }
-#bulk-actions-bar button:hover { background: #314e59; }
-#bulk-count { white-space: nowrap; }
+/* Reserve space for batch actions so every row stays reachable. */
+#bulk-actions-bar {
+    flex: none;
+    margin-top: auto;
+    border-top: 1px solid var(--color-border);
+    padding: 0 8px 9px;
+    background: var(--color-surface);
+    box-shadow: 0 -5px 18px #0c273608;
+}
+.selection-summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-inline: 10px;
+    color: var(--ink-accent);
+    font-size: 13px;
+    font-weight: 650;
+}
+.selection-summary button { min-height: 40px; color: var(--color-on-surface-muted); font-weight: 540; }
+.selection-tools { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.selection-tools button {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 5px;
+    color: var(--color-on-surface-secondary);
+    font-size: 11px;
+    font-weight: 560;
+    min-height: 54px;
+    border-radius: 9px;
+}
+.selection-tools button:hover { background: var(--color-surface-raised); color: var(--ink-accent); }
+.selection-tools button[hx-confirm] { color: var(--color-danger); }
+@media (max-height: 530px) {
+    #bulk-actions-bar { padding-bottom: 2px; }
+    .selection-summary button { min-height: 32px; }
+    .selection-tools button { display: flex; justify-content: center; align-items: center; min-height: 38px; font-size: 0; gap: 0; }
+}
 
 @media (max-width: 1099px) {
     .missive-grid { grid-template-columns: clamp(306px, 40vw, 378px) minmax(0, 1fr); }
@@ -1033,10 +1067,6 @@ kbd {
     .message-body { margin-top: 22px; line-height: 1.65; }
     .letter-footer { margin-top: 26px; padding-top: 18px; }
     .letter-footer button { flex: 1; min-height: 44px; justify-content: center; }
-    #bulk-actions-bar { flex-direction: column; gap: 6px; padding: 10px; width: 100%; }
-    #bulk-actions-bar form { display: flex; width: 100%; flex-wrap: wrap; justify-content: center; }
-    #bulk-actions-bar form span { margin-left: 0; }
-    #bulk-actions-bar button { padding-inline: 9px; }
     :is(#contact-detail-pane, #event-detail-pane) .md\:hidden { min-height: 44px; padding-block: 0; color: var(--ink-accent); }
     .directory-heading button { min-height: 44px; }
     #calendar-mini button { height: 38px; }

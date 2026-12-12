@@ -40,6 +40,7 @@
                 <kbd>/</kbd>
             </label>
             <div id="email-list-pane" class="flex-1 overflow-y-auto min-w-0"></div>
+            {% include "partials/bulk_actions_bar.html" %}
         </section>
 
         <!-- SSE-driven email list refresh (only when a mailbox is selected) -->
@@ -59,7 +60,6 @@
     </main>
 
     <template id="reader-placeholder">{% include "partials/empty_state.html" %}</template>
-    {% include "partials/bulk_actions_bar.html" %}
 </div>
 
 <script>
