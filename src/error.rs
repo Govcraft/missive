@@ -38,10 +38,7 @@ impl std::fmt::Display for JmapErrorKind {
             Self::NoRecipient => {
                 write!(f, "at least one recipient required")
             }
-            Self::ContactOperationFailed {
-                operation,
-                message,
-            } => {
+            Self::ContactOperationFailed { operation, message } => {
                 write!(f, "contact operation '{operation}' failed: {message}")
             }
             Self::Unknown { message } => {
@@ -101,8 +98,6 @@ impl IntoResponse for MissiveError {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
-
     use super::*;
 
     // --- JmapErrorKind Display tests ---
@@ -250,13 +245,11 @@ mod tests {
 
     #[test]
     fn from_http_error_conversion() {
-        let http_err = axum::http::Response::builder()
-            .status(9999)
-            .body(())
-            .unwrap_err();
-
-        let missive_err = MissiveError::from(http_err);
-        assert!(matches!(missive_err, MissiveError::HttpResponse(_)));
+        let response = axum::http::Response::builder().status(9999).body(());
+        assert!(matches!(
+            response.map_err(MissiveError::from),
+            Err(MissiveError::HttpResponse(_))
+        ));
     }
 
     #[test]

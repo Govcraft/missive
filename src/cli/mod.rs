@@ -164,8 +164,6 @@ fn load_config(
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
-
     use super::*;
 
     #[test]
@@ -227,10 +225,7 @@ mod tests {
     #[test]
     fn cli_parses_global_config_flag() {
         let cli = Cli::parse_from(["missive", "--config", "/etc/missive/config.toml", "serve"]);
-        assert_eq!(
-            cli.config,
-            Some(PathBuf::from("/etc/missive/config.toml"))
-        );
+        assert_eq!(cli.config, Some(PathBuf::from("/etc/missive/config.toml")));
         assert!(matches!(cli.command, Some(Command::Serve)));
     }
 

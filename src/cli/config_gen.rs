@@ -102,8 +102,6 @@ pub fn write_config_file(path: &Path, content: &str) -> Result<(), CliError> {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
-
     use super::*;
 
     fn memory_params() -> ConfigParams {
@@ -188,9 +186,9 @@ mod tests {
     }
 
     #[test]
-    fn round_trip_memory_config_values() {
+    fn round_trip_memory_config_values() -> Result<(), Box<dyn std::error::Error>> {
         let toml_str = generate_config_toml(&memory_params());
-        let table: toml::Table = toml_str.parse().unwrap();
+        let table: toml::Table = toml_str.parse()?;
 
         assert_eq!(
             table.get("jmap_url").and_then(|v| v.as_str()),
@@ -201,20 +199,27 @@ mod tests {
             Some(50)
         );
 
-        let service = table.get("service").and_then(|v| v.as_table()).unwrap();
+        let service = table
+            .get("service")
+            .and_then(|v| v.as_table())
+            .ok_or("missing service table")?;
         assert_eq!(
             service.get("name").and_then(|v| v.as_str()),
             Some("missive")
         );
         assert_eq!(service.get("port").and_then(|v| v.as_integer()), Some(8080));
+        Ok(())
     }
 
     #[test]
-    fn round_trip_redis_config_values() {
+    fn round_trip_redis_config_values() -> Result<(), Box<dyn std::error::Error>> {
         let toml_str = generate_config_toml(&redis_params());
-        let table: toml::Table = toml_str.parse().unwrap();
+        let table: toml::Table = toml_str.parse()?;
 
-        let session = table.get("session").and_then(|v| v.as_table()).unwrap();
+        let session = table
+            .get("session")
+            .and_then(|v| v.as_table())
+            .ok_or("missing session table")?;
         assert_eq!(
             session.get("storage").and_then(|v| v.as_str()),
             Some("redis")
@@ -223,6 +228,7 @@ mod tests {
             session.get("redis_url").and_then(|v| v.as_str()),
             Some("redis://localhost:6379")
         );
+        Ok(())
     }
 
     #[test]
@@ -232,7 +238,7 @@ mod tests {
     }
 
     #[test]
-    fn write_config_file_creates_file_in_temp_dir() {
+    fn write_config_file_creates_file_in_temp_dir() -> Result<(), Box<dyn std::error::Error>> {
         let dir = std::env::temp_dir().join("missive_test_config_gen");
         let path = dir.join("config.toml");
 
@@ -240,13 +246,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
 
         let content = generate_config_toml(&memory_params());
-        write_config_file(&path, &content).unwrap();
+        write_config_file(&path, &content)?;
 
-        let read_back = std::fs::read_to_string(&path).unwrap();
+        let read_back = std::fs::read_to_string(&path)?;
         assert_eq!(read_back, content);
 
         // Clean up
         let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 
     #[test]

@@ -184,24 +184,18 @@ pub async fn event_stream(
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
-
     use super::*;
     use jmap_client::event_source::Changes;
 
     fn make_state_change(types: &[DataType]) -> PushNotification {
-        let mut account_changes = std::collections::HashMap::<DataType, String>::new();
-        for dt in types {
-            account_changes.insert(dt.clone(), "state-1".to_string());
-        }
-        let mut account_map = std::collections::HashMap::new();
-        account_map.insert("account-1".to_string(), account_changes);
-        let json = serde_json::json!({
-            "id": null,
-            "changes": account_map,
-        });
-        let changes: Changes = serde_json::from_value(json).unwrap();
-        PushNotification::StateChange(changes)
+        let account_changes = types
+            .iter()
+            .map(|dt| (dt.clone(), "state-1".to_string()))
+            .collect();
+        let changes = [("account-1".to_string(), account_changes)]
+            .into_iter()
+            .collect();
+        PushNotification::StateChange(Changes::new(None, changes))
     }
 
     #[test]
@@ -253,7 +247,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn broadcast_round_trip() {
+    async fn broadcast_round_trip()
+    -> std::result::Result<(), tokio::sync::broadcast::error::RecvError> {
         let broadcaster = Arc::new(SseBroadcaster::new());
         let mut rx = broadcaster.subscribe_channel("test-user").await;
 
@@ -263,9 +258,10 @@ mod tests {
             .await
             .ok();
 
-        let received = rx.recv().await.unwrap();
+        let received = rx.recv().await?;
         assert_eq!(received.event_type.as_deref(), Some("emailsUpdated"));
         assert_eq!(received.data, "");
+        Ok(())
     }
 
     #[tokio::test]

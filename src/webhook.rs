@@ -4,10 +4,10 @@ use acton_service::prelude::*;
 use futures_util::StreamExt;
 use hmac::{Hmac, Mac};
 use jmap_client::{
+    DataType, Get,
     client::Client,
     email::{self, Email, EmailAddress},
     event_source::PushNotification,
-    DataType, Get,
 };
 use sha2::Sha256;
 
@@ -89,7 +89,11 @@ pub fn email_to_webhook_payload(
             .map(|s| s.to_string())
             .collect(),
         thread_id: email.thread_id().map(str::to_string),
-        mailbox_ids: email.mailbox_ids().into_iter().map(str::to_string).collect(),
+        mailbox_ids: email
+            .mailbox_ids()
+            .into_iter()
+            .map(str::to_string)
+            .collect(),
         subject: email.subject().map(str::to_string),
         from: addresses_to_payload(email.from()),
         to: addresses_to_payload(email.to()),
@@ -245,9 +249,10 @@ async fn fetch_and_post_emails(
         get_request.arguments().fetch_text_body_values(true);
     }
 
-    let response = request.send_get_email().await.map_err(|e| {
-        anyhow::anyhow!("failed to fetch emails: {e}")
-    })?;
+    let response = request
+        .send_get_email()
+        .await
+        .map_err(|e| anyhow::anyhow!("failed to fetch emails: {e}"))?;
 
     for email in response.list() {
         let Some(payload) = email_to_webhook_payload(email, config.include_body, event) else {
@@ -259,7 +264,14 @@ async fn fetch_and_post_emails(
         let subject = payload.subject.as_deref().unwrap_or("(no subject)");
         info!("webhook: posting {event} for {email_id} — {subject}");
 
-        if let Err(e) = post_webhook(http, &config.url, &WebhookEvent::Full(&payload), config.secret.as_deref()).await {
+        if let Err(e) = post_webhook(
+            http,
+            &config.url,
+            &WebhookEvent::Full(&payload),
+            config.secret.as_deref(),
+        )
+        .await
+        {
             error!("webhook: POST failed for {email_id}: {e}");
         }
     }
@@ -305,9 +317,10 @@ async fn process_email_changes(
     since_state: &str,
     config: &WebhookConfig,
 ) -> anyhow::Result<String> {
-    let mut changes = jmap.email_changes(since_state, None).await.map_err(|e| {
-        anyhow::anyhow!("email_changes failed: {e}")
-    })?;
+    let mut changes = jmap
+        .email_changes(since_state, None)
+        .await
+        .map_err(|e| anyhow::anyhow!("email_changes failed: {e}"))?;
 
     let created = changes.take_created();
     let updated = changes.take_updated();
@@ -322,17 +335,26 @@ async fn process_email_changes(
     );
 
     if !created.is_empty() {
-        info!("webhook: {} new email(s) since state {since_state}", created.len());
+        info!(
+            "webhook: {} new email(s) since state {since_state}",
+            created.len()
+        );
         fetch_and_post_emails(jmap, http, &created, config, "email.received").await?;
     }
 
     if !updated.is_empty() {
-        info!("webhook: {} updated email(s) since state {since_state}", updated.len());
+        info!(
+            "webhook: {} updated email(s) since state {since_state}",
+            updated.len()
+        );
         fetch_and_post_emails(jmap, http, &updated, config, "email.updated").await?;
     }
 
     if !destroyed.is_empty() {
-        info!("webhook: {} deleted email(s) since state {since_state}", destroyed.len());
+        info!(
+            "webhook: {} deleted email(s) since state {since_state}",
+            destroyed.len()
+        );
         post_deleted_emails(http, &destroyed, config).await?;
     }
 
@@ -343,10 +365,7 @@ async fn process_email_changes(
 // Main worker task
 // ---------------------------------------------------------------------------
 
-pub async fn run_webhook_worker(
-    jmap_url: JmapUrl,
-    config: WebhookConfig,
-) -> anyhow::Result<()> {
+pub async fn run_webhook_worker(jmap_url: JmapUrl, config: WebhookConfig) -> anyhow::Result<()> {
     info!("webhook worker starting, target: {}", config.url);
 
     let jmap = jmap::create_client(&jmap_url, &config.jmap_username, &config.jmap_password)
@@ -427,8 +446,6 @@ pub async fn run_webhook_worker(
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
-
     use super::*;
     use jmap_client::event_source::Changes;
 
@@ -463,18 +480,14 @@ mod tests {
     }
 
     fn make_state_change(types: &[DataType]) -> PushNotification {
-        let mut account_changes = std::collections::HashMap::<DataType, String>::new();
-        for dt in types {
-            account_changes.insert(dt.clone(), "state-1".to_string());
-        }
-        let mut account_map = std::collections::HashMap::new();
-        account_map.insert("account-1".to_string(), account_changes);
-        let json = serde_json::json!({
-            "id": null,
-            "changes": account_map,
-        });
-        let changes: Changes = serde_json::from_value(json).unwrap();
-        PushNotification::StateChange(changes)
+        let account_changes = types
+            .iter()
+            .map(|dt| (dt.clone(), "state-1".to_string()))
+            .collect();
+        let changes = [("account-1".to_string(), account_changes)]
+            .into_iter()
+            .collect();
+        PushNotification::StateChange(Changes::new(None, changes))
     }
 
     #[test]
@@ -517,39 +530,42 @@ mod tests {
     }
 
     #[test]
-    fn test_deleted_payload_serialization() {
+    fn test_deleted_payload_serialization() -> serde_json::Result<()> {
         let payload = DeletedPayload {
             event: "email.deleted",
             email_id: "abc-123".to_string(),
         };
-        let json = serde_json::to_value(&payload).unwrap();
+        let json = serde_json::to_value(&payload)?;
         assert_eq!(json["event"], "email.deleted");
         assert_eq!(json["email_id"], "abc-123");
-        assert_eq!(json.as_object().unwrap().len(), 2);
+        assert_eq!(json.as_object().map(|obj| obj.len()), Some(2));
+        Ok(())
     }
 
     #[test]
-    fn test_webhook_event_deleted_serializes_flat() {
+    fn test_webhook_event_deleted_serializes_flat() -> serde_json::Result<()> {
         let payload = DeletedPayload {
             event: "email.deleted",
             email_id: "xyz-789".to_string(),
         };
         let event = WebhookEvent::Deleted(&payload);
-        let json = serde_json::to_value(&event).unwrap();
+        let json = serde_json::to_value(&event)?;
         assert_eq!(json["event"], "email.deleted");
         assert_eq!(json["email_id"], "xyz-789");
-        assert_eq!(json.as_object().unwrap().len(), 2);
+        assert_eq!(json.as_object().map(|obj| obj.len()), Some(2));
+        Ok(())
     }
 
     #[test]
-    fn test_sign_deleted_payload() {
+    fn test_sign_deleted_payload() -> serde_json::Result<()> {
         let payload = DeletedPayload {
             event: "email.deleted",
             email_id: "test-id".to_string(),
         };
-        let body = serde_json::to_vec(&payload).unwrap();
+        let body = serde_json::to_vec(&payload)?;
         let signature = sign_payload(&body, "secret");
         assert!(signature.starts_with("sha256="));
         assert_eq!(signature.len(), "sha256=".len() + 64);
+        Ok(())
     }
 }

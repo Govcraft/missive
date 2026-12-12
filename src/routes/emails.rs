@@ -927,8 +927,6 @@ pub async fn get_flash(
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used, clippy::expect_used)]
-
     use super::*;
     use crate::jmap::{EmailDetail, EmailId};
 
@@ -1103,8 +1101,7 @@ mod tests {
     #[test]
     fn sanitized_body_html_returns_some_for_content() {
         let result = sanitized_body_html("<p>Hello</p>");
-        assert!(result.is_some());
-        assert!(result.unwrap().contains("<p>Hello</p>"));
+        assert!(result.is_some_and(|html| html.contains("<p>Hello</p>")));
     }
 
     // --- build_attachments_from_form ---
@@ -1155,27 +1152,29 @@ mod tests {
     // --- ComposeFormData deserialization with attachments_json ---
 
     #[test]
-    fn compose_form_data_deserializes_with_attachments_json() {
+    fn compose_form_data_deserializes_with_attachments_json()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
         let json = r#"[{"blob_id":"blob-1","name":"file1.pdf","content_type":"application/pdf"},{"blob_id":"blob-2","name":"file2.png","content_type":"image/png"}]"#;
-        let encoded_json = serde_urlencoded::to_string([("attachments_json", json)]).unwrap();
+        let encoded_json = serde_urlencoded::to_string([("attachments_json", json)])?;
         let form_data = format!("to=test%40example.com&subject=Hello&{encoded_json}");
-        let form: ComposeFormData =
-            serde_urlencoded::from_str(&form_data).expect("deserialization should succeed");
+        let form: ComposeFormData = serde_urlencoded::from_str(&form_data)?;
         let attachments = build_attachments_from_form(&form);
         assert_eq!(attachments.len(), 2);
         assert_eq!(attachments[0].blob_id.as_str(), "blob-1");
         assert_eq!(attachments[0].name, "file1.pdf");
         assert_eq!(attachments[1].blob_id.as_str(), "blob-2");
         assert_eq!(attachments[1].name, "file2.png");
+        Ok(())
     }
 
     #[test]
-    fn compose_form_data_deserializes_no_attachments() {
+    fn compose_form_data_deserializes_no_attachments()
+    -> std::result::Result<(), serde_urlencoded::de::Error> {
         let form_data = "to=test%40example.com&subject=Hello";
-        let form: ComposeFormData =
-            serde_urlencoded::from_str(form_data).expect("deserialization should succeed");
+        let form: ComposeFormData = serde_urlencoded::from_str(form_data)?;
         assert!(form.attachments_json.is_empty());
         let attachments = build_attachments_from_form(&form);
         assert!(attachments.is_empty());
+        Ok(())
     }
 }

@@ -1255,22 +1255,29 @@ pub async fn get_email_state(client: &Client) -> Result<String, MissiveError> {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
-
     use super::*;
     use chrono::TimeZone;
     use jmap_client::mailbox::Role;
 
     // --- format_timestamp tests ---
 
+    fn local_time(
+        year: i32,
+        month: u32,
+        day: u32,
+        hour: u32,
+        minute: u32,
+    ) -> Result<DateTime<Local>, &'static str> {
+        Local
+            .with_ymd_and_hms(year, month, day, hour, minute, 0)
+            .single()
+            .ok_or("invalid or ambiguous local time")
+    }
+
     #[test]
-    fn test_format_timestamp_today() {
-        let now = Local.with_ymd_and_hms(2025, 6, 15, 18, 0, 0).unwrap();
-        // 3:30 PM on same day in UTC => convert to local
-        let ts = chrono::Utc
-            .with_ymd_and_hms(2025, 6, 15, 15, 30, 0)
-            .unwrap()
-            .timestamp();
+    fn test_format_timestamp_today() -> Result<(), &'static str> {
+        let now = local_time(2025, 6, 15, 18, 0)?;
+        let ts = local_time(2025, 6, 15, 15, 30)?.timestamp();
         let result = format_timestamp(ts, now);
         // Should show time only (no date), e.g. "3:30 PM" or local equivalent
         assert!(
@@ -1281,24 +1288,26 @@ mod tests {
             !result.contains("Jun"),
             "Should not contain month for today, got: {result}"
         );
+        Ok(())
     }
 
     #[test]
-    fn test_format_timestamp_this_week() {
+    fn test_format_timestamp_this_week() -> Result<(), &'static str> {
         // "now" is Sunday Jun 15, timestamp is Wednesday Jun 11 (4 days ago)
-        let now = Local.with_ymd_and_hms(2025, 6, 15, 18, 0, 0).unwrap();
-        let dt_target = Local.with_ymd_and_hms(2025, 6, 11, 15, 30, 0).unwrap();
+        let now = local_time(2025, 6, 15, 18, 0)?;
+        let dt_target = local_time(2025, 6, 11, 15, 30)?;
         let ts = dt_target.timestamp();
         let result = format_timestamp(ts, now);
         // Should show day + time like "Wed 3:30 PM"
         assert!(result.contains("Wed"), "Expected day name, got: {result}");
+        Ok(())
     }
 
     #[test]
-    fn test_format_timestamp_this_year() {
+    fn test_format_timestamp_this_year() -> Result<(), &'static str> {
         // "now" is Jun 15, timestamp is Jan 15 (same year, >7 days ago)
-        let now = Local.with_ymd_and_hms(2025, 6, 15, 18, 0, 0).unwrap();
-        let dt_target = Local.with_ymd_and_hms(2025, 1, 15, 15, 30, 0).unwrap();
+        let now = local_time(2025, 6, 15, 18, 0)?;
+        let dt_target = local_time(2025, 1, 15, 15, 30)?;
         let ts = dt_target.timestamp();
         let result = format_timestamp(ts, now);
         assert!(
@@ -1309,18 +1318,20 @@ mod tests {
             !result.contains("2025"),
             "Should not contain year for same year, got: {result}"
         );
+        Ok(())
     }
 
     #[test]
-    fn test_format_timestamp_older_year() {
-        let now = Local.with_ymd_and_hms(2025, 6, 15, 18, 0, 0).unwrap();
-        let dt_target = Local.with_ymd_and_hms(2023, 1, 15, 15, 30, 0).unwrap();
+    fn test_format_timestamp_older_year() -> Result<(), &'static str> {
+        let now = local_time(2025, 6, 15, 18, 0)?;
+        let dt_target = local_time(2023, 1, 15, 15, 30)?;
         let ts = dt_target.timestamp();
         let result = format_timestamp(ts, now);
         assert!(
             result.contains("Jan") && result.contains("15") && result.contains("2023"),
             "Expected 'Jan 15, 2023', got: {result}"
         );
+        Ok(())
     }
 
     // --- format_file_size tests ---
@@ -1350,31 +1361,31 @@ mod tests {
     }
 
     #[test]
-    fn test_format_addresses_with_name() {
+    fn test_format_addresses_with_name() -> serde_json::Result<()> {
         let addrs: Vec<EmailAddress> = serde_json::from_value(serde_json::json!([
             {"name": "Alice", "email": "alice@example.com"}
-        ]))
-        .unwrap();
+        ]))?;
         assert_eq!(format_addresses(Some(&addrs)), "Alice");
+        Ok(())
     }
 
     #[test]
-    fn test_format_addresses_without_name() {
+    fn test_format_addresses_without_name() -> serde_json::Result<()> {
         let addrs: Vec<EmailAddress> = serde_json::from_value(serde_json::json!([
             {"name": null, "email": "bob@example.com"}
-        ]))
-        .unwrap();
+        ]))?;
         assert_eq!(format_addresses(Some(&addrs)), "bob@example.com");
+        Ok(())
     }
 
     #[test]
-    fn test_format_addresses_multiple() {
+    fn test_format_addresses_multiple() -> serde_json::Result<()> {
         let addrs: Vec<EmailAddress> = serde_json::from_value(serde_json::json!([
             {"name": "Alice", "email": "alice@example.com"},
             {"name": null, "email": "bob@example.com"}
-        ]))
-        .unwrap();
+        ]))?;
         assert_eq!(format_addresses(Some(&addrs)), "Alice, bob@example.com");
+        Ok(())
     }
 
     // --- role_to_string tests ---
@@ -1421,12 +1432,13 @@ mod tests {
     }
 
     #[test]
-    fn typed_id_serde_roundtrip() {
+    fn typed_id_serde_roundtrip() -> serde_json::Result<()> {
         let id = MailboxId::from("test-id");
-        let json = serde_json::to_string(&id).unwrap();
+        let json = serde_json::to_string(&id)?;
         assert_eq!(json, "\"test-id\"");
-        let deserialized: MailboxId = serde_json::from_str(&json).unwrap();
+        let deserialized: MailboxId = serde_json::from_str(&json)?;
         assert_eq!(deserialized, id);
+        Ok(())
     }
 
     // --- JmapUrl tests ---
@@ -1562,36 +1574,45 @@ mod tests {
     // --- JmapUrl validation tests ---
 
     #[test]
-    fn jmap_url_parse_valid() {
-        let url = JmapUrl::parse("https://mail.example.com/jmap").unwrap();
+    fn jmap_url_parse_valid() -> Result<(), JmapUrlError> {
+        let url = JmapUrl::parse("https://mail.example.com/jmap")?;
         assert_eq!(url.as_str(), "https://mail.example.com/jmap");
+        Ok(())
     }
 
     #[test]
-    fn jmap_url_parse_empty_allowed() {
-        let url = JmapUrl::parse("").unwrap();
+    fn jmap_url_parse_empty_allowed() -> Result<(), JmapUrlError> {
+        let url = JmapUrl::parse("")?;
         assert!(url.is_empty());
+        Ok(())
     }
 
     #[test]
-    fn jmap_url_parse_missing_scheme() {
-        let err = JmapUrl::parse("mail.example.com").unwrap_err();
+    fn jmap_url_parse_missing_scheme() -> Result<(), &'static str> {
+        let err = JmapUrl::parse("mail.example.com")
+            .err()
+            .ok_or("expected invalid URL")?;
         assert_eq!(
             err.to_string(),
             "invalid JMAP URL: URL must include a scheme (e.g., https://)"
         );
+        Ok(())
     }
 
     #[test]
-    fn jmap_url_parse_missing_host() {
-        let err = JmapUrl::parse("https://").unwrap_err();
+    fn jmap_url_parse_missing_host() -> Result<(), &'static str> {
+        let err = JmapUrl::parse("https://")
+            .err()
+            .ok_or("expected invalid URL")?;
         assert_eq!(err.to_string(), "invalid JMAP URL: URL must include a host");
+        Ok(())
     }
 
     #[test]
-    fn jmap_url_from_str_valid() {
-        let url: JmapUrl = "https://mail.example.com/jmap".parse().unwrap();
+    fn jmap_url_from_str_valid() -> Result<(), JmapUrlError> {
+        let url: JmapUrl = "https://mail.example.com/jmap".parse()?;
         assert_eq!(url.as_str(), "https://mail.example.com/jmap");
+        Ok(())
     }
 
     #[test]
@@ -1631,45 +1652,51 @@ mod tests {
     }
 
     #[test]
-    fn search_query_valid_returns_some() {
-        let q = SearchQuery::new("hello").unwrap();
+    fn search_query_valid_returns_some() -> Result<(), &'static str> {
+        let q = SearchQuery::new("hello").ok_or("missing query")?;
         assert_eq!(q.as_ref(), "hello");
+        Ok(())
     }
 
     #[test]
-    fn search_query_trims_whitespace() {
-        let q = SearchQuery::new(" hello world ").unwrap();
+    fn search_query_trims_whitespace() -> Result<(), &'static str> {
+        let q = SearchQuery::new(" hello world ").ok_or("missing query")?;
         assert_eq!(q.as_ref(), "hello world");
+        Ok(())
     }
 
     #[test]
-    fn search_query_display() {
-        let q = SearchQuery::new("test").unwrap();
+    fn search_query_display() -> Result<(), &'static str> {
+        let q = SearchQuery::new("test").ok_or("missing query")?;
         assert_eq!(format!("{q}"), "test");
+        Ok(())
     }
 
     // --- build_email_filter tests ---
 
     #[test]
-    fn build_filter_without_search() {
+    fn build_filter_without_search() -> serde_json::Result<()> {
         let mailbox_id = MailboxId::from("inbox-1");
         let filter = build_email_filter(&mailbox_id, None);
         // Without search, should be a simple condition (not an operator)
-        let json = serde_json::to_string(&filter).unwrap();
+        let json = serde_json::to_string(&filter)?;
         assert!(json.contains("inMailbox"));
         assert!(!json.contains("text"));
+        Ok(())
     }
 
     #[test]
-    fn build_filter_with_search() {
+    fn build_filter_with_search() -> serde_json::Result<()> {
         let mailbox_id = MailboxId::from("inbox-1");
-        let query = SearchQuery::new("hello").unwrap();
-        let filter = build_email_filter(&mailbox_id, Some(&query));
-        let json = serde_json::to_string(&filter).unwrap();
+        let query = SearchQuery::new("hello");
+        assert!(query.is_some());
+        let filter = build_email_filter(&mailbox_id, query.as_ref());
+        let json = serde_json::to_string(&filter)?;
         assert!(json.contains("inMailbox"));
         assert!(json.contains("\"text\""));
         assert!(json.contains("hello"));
         assert!(json.contains("AND"));
+        Ok(())
     }
 
     // --- extract_custom_keywords tests ---

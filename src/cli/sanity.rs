@@ -125,27 +125,26 @@ pub async fn run_jmap_sanity_checks(
 
     let connection = CheckStatus::Passed;
 
-    let (mailbox_fetch, required_mailboxes) =
-        match crate::jmap::fetch_mailboxes(&client).await {
-            Ok(mailboxes) => {
-                let checks = check_required_mailboxes(&mailboxes);
-                (CheckStatus::Passed, checks)
-            }
-            Err(e) => (
-                CheckStatus::Failed {
-                    message: e.to_string(),
-                },
-                REQUIRED_MAILBOX_ROLES
-                    .iter()
-                    .map(|role| MailboxCheck {
-                        role: role.to_string(),
-                        status: CheckStatus::Failed {
-                            message: "skipped (mailbox fetch failed)".to_string(),
-                        },
-                    })
-                    .collect(),
-            ),
-        };
+    let (mailbox_fetch, required_mailboxes) = match crate::jmap::fetch_mailboxes(&client).await {
+        Ok(mailboxes) => {
+            let checks = check_required_mailboxes(&mailboxes);
+            (CheckStatus::Passed, checks)
+        }
+        Err(e) => (
+            CheckStatus::Failed {
+                message: e.to_string(),
+            },
+            REQUIRED_MAILBOX_ROLES
+                .iter()
+                .map(|role| MailboxCheck {
+                    role: role.to_string(),
+                    status: CheckStatus::Failed {
+                        message: "skipped (mailbox fetch failed)".to_string(),
+                    },
+                })
+                .collect(),
+        ),
+    };
 
     let (identity_fetch, identity_count) = match crate::jmap::fetch_identities(&client).await {
         Ok(identities) => {
@@ -342,8 +341,6 @@ fn check_session_config(config: &Config<MissiveConfig>) -> CheckResult {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
-
     use super::*;
     use crate::jmap::JmapUrl;
 
@@ -354,6 +351,10 @@ mod tests {
         config.service.port = port;
         config.custom.page_size = page_size;
         config
+    }
+
+    fn find_check<'a>(report: &'a SanityReport, name: &'static str) -> Option<&'a CheckResult> {
+        report.checks.iter().find(|c| c.name == name)
     }
 
     #[test]
@@ -368,93 +369,81 @@ mod tests {
     }
 
     #[test]
-    fn empty_jmap_url_fails() {
+    fn empty_jmap_url_fails() -> std::result::Result<(), &'static str> {
         let config = test_config("", 8080, 50);
         let report = check_config(&config);
-        let jmap_check = report.checks.iter().find(|c| c.name == "jmap_url").unwrap();
+        let jmap_check = find_check(&report, "jmap_url").ok_or("missing jmap_url check")?;
         assert!(!jmap_check.passed);
         assert!(jmap_check.message.contains("empty"));
+        Ok(())
     }
 
     #[test]
-    fn invalid_jmap_url_fails() {
+    fn invalid_jmap_url_fails() -> std::result::Result<(), &'static str> {
         let config = test_config("not-a-url", 8080, 50);
         let report = check_config(&config);
-        let jmap_check = report.checks.iter().find(|c| c.name == "jmap_url").unwrap();
+        let jmap_check = find_check(&report, "jmap_url").ok_or("missing jmap_url check")?;
         assert!(!jmap_check.passed);
         assert!(jmap_check.message.contains("invalid"));
+        Ok(())
     }
 
     #[test]
-    fn port_zero_fails() {
+    fn port_zero_fails() -> std::result::Result<(), &'static str> {
         let config = test_config("https://mail.example.com", 0, 50);
         let report = check_config(&config);
-        let port_check = report
-            .checks
-            .iter()
-            .find(|c| c.name == "service_port")
-            .unwrap();
+        let port_check = find_check(&report, "service_port").ok_or("missing service_port check")?;
         assert!(!port_check.passed);
+        Ok(())
     }
 
     #[test]
-    fn valid_port_passes() {
+    fn valid_port_passes() -> std::result::Result<(), &'static str> {
         let config = test_config("https://mail.example.com", 443, 50);
         let report = check_config(&config);
-        let port_check = report
-            .checks
-            .iter()
-            .find(|c| c.name == "service_port")
-            .unwrap();
+        let port_check = find_check(&report, "service_port").ok_or("missing service_port check")?;
         assert!(port_check.passed);
+        Ok(())
     }
 
     #[test]
-    fn page_size_zero_fails() {
+    fn page_size_zero_fails() -> std::result::Result<(), &'static str> {
         let config = test_config("https://mail.example.com", 8080, 0);
         let report = check_config(&config);
-        let check = report
-            .checks
-            .iter()
-            .find(|c| c.name == "page_size")
-            .unwrap();
+        let check = find_check(&report, "page_size").ok_or("missing page_size check")?;
         assert!(!check.passed);
         assert!(check.message.contains("at least 1"));
+        Ok(())
     }
 
     #[test]
-    fn page_size_above_1000_fails() {
+    fn page_size_above_1000_fails() -> std::result::Result<(), &'static str> {
         let config = test_config("https://mail.example.com", 8080, 1001);
         let report = check_config(&config);
-        let check = report
-            .checks
-            .iter()
-            .find(|c| c.name == "page_size")
-            .unwrap();
+        let check = find_check(&report, "page_size").ok_or("missing page_size check")?;
         assert!(!check.passed);
         assert!(check.message.contains("1001"));
+        Ok(())
     }
 
     #[test]
-    fn page_size_1000_passes() {
+    fn page_size_1000_passes() -> std::result::Result<(), &'static str> {
         let config = test_config("https://mail.example.com", 8080, 1000);
         let report = check_config(&config);
-        let check = report
-            .checks
-            .iter()
-            .find(|c| c.name == "page_size")
-            .unwrap();
+        let check = find_check(&report, "page_size").ok_or("missing page_size check")?;
         assert!(check.passed);
+        Ok(())
     }
 
     #[test]
-    fn memory_session_passes() {
+    fn memory_session_passes() -> std::result::Result<(), &'static str> {
         let config = test_config("https://mail.example.com", 8080, 50);
         // Default session is memory
         let report = check_config(&config);
-        let check = report.checks.iter().find(|c| c.name == "session").unwrap();
+        let check = find_check(&report, "session").ok_or("missing session check")?;
         assert!(check.passed);
         assert!(check.message.contains("in-memory"));
+        Ok(())
     }
 
     #[test]
@@ -503,18 +492,28 @@ mod tests {
     }
 
     #[test]
-    fn missing_mailbox_roles_detected() {
+    fn missing_mailbox_roles_detected() -> std::result::Result<(), &'static str> {
         let mailboxes = vec![make_mailbox("inbox"), make_mailbox("sent")];
         let checks = check_required_mailboxes(&mailboxes);
 
-        let drafts = checks.iter().find(|c| c.role == "drafts").unwrap();
+        let drafts = checks
+            .iter()
+            .find(|c| c.role == "drafts")
+            .ok_or("missing drafts check")?;
         assert!(!drafts.status.passed());
 
-        let trash = checks.iter().find(|c| c.role == "trash").unwrap();
+        let trash = checks
+            .iter()
+            .find(|c| c.role == "trash")
+            .ok_or("missing trash check")?;
         assert!(!trash.status.passed());
 
-        let inbox = checks.iter().find(|c| c.role == "inbox").unwrap();
+        let inbox = checks
+            .iter()
+            .find(|c| c.role == "inbox")
+            .ok_or("missing inbox check")?;
         assert!(inbox.status.passed());
+        Ok(())
     }
 
     #[test]
@@ -539,9 +538,11 @@ mod tests {
     #[test]
     fn check_status_passed_helper() {
         assert!(CheckStatus::Passed.passed());
-        assert!(!CheckStatus::Failed {
-            message: "test".to_string()
-        }
-        .passed());
+        assert!(
+            !CheckStatus::Failed {
+                message: "test".to_string()
+            }
+            .passed()
+        );
     }
 }
