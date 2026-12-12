@@ -16,7 +16,12 @@ pub(crate) async fn mock_server(
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let base = format!("http://{}", listener.local_addr()?);
     let session = json!({
-        "capabilities": {}, "accounts": {}, "primaryAccounts": {"urn:ietf:params:jmap:mail":"a"},
+        "capabilities": {"urn:ietf:params:jmap:core":{
+            "maxSizeUpload":10485760,"maxConcurrentUpload":4,
+            "maxSizeRequest":10485760,"maxConcurrentRequests":4,
+            "maxCallsInRequest":16,"maxObjectsInGet":3,"maxObjectsInSet":4,
+            "collationAlgorithms":[]
+        }}, "accounts": {}, "primaryAccounts": {"urn:ietf:params:jmap:mail":"a"},
         "username": "test", "state":"session", "apiUrl":format!("{base}/jmap"),
         "downloadUrl":format!("{base}/download"), "uploadUrl":format!("{base}/upload"),
         "eventSourceUrl":format!("{base}/events")
@@ -320,5 +325,75 @@ async fn unread_selection_rejects_stale_or_incomplete_pages() -> TestResult {
                 .is_err()
         );
     }
+    Ok(())
+}
+
+fn trash_members(ids: &[&str]) -> Value {
+    membership(json!(
+        ids.iter()
+            .map(|id| json!({"id":id,"mailboxIds":{"trash":true}}))
+            .collect::<Vec<_>>()
+    ))
+}
+
+#[tokio::test]
+async fn large_delete_checks_the_whole_selection_then_chains_conditional_batches() -> TestResult {
+    let ids = ["a", "b", "c", "d", "e"].map(EmailId::from);
+    let trash = MailboxId::from("trash");
+    let (client, mut calls) = mock_server(vec![
+        trash_members(&["a", "b", "c"]),
+        trash_members(&["d", "e"]),
+        json!([["Email/set",{"destroyed":["a","b","c","d"],"newState":"next"},"s0"]]),
+        json!([["error",{"type":"stateMismatch"},"s0"]]),
+    ])
+    .await?;
+    let result = delete_emails(&client, &ids, &trash, &trash).await?;
+    assert_eq!(result.confirmed, ids[..4]);
+    assert_eq!(result.failed.len(), 1);
+    assert_eq!(result.failed[0].0, ids[4]);
+    assert_eq!(calls.try_recv()?[1]["ids"], json!(&ids[..3]));
+    assert_eq!(calls.try_recv()?[1]["ids"], json!(&ids[3..]));
+    for (batch, state) in [(&ids[..4], "original"), (&ids[4..], "next")] {
+        let call = calls.try_recv()?;
+        assert_eq!(call[1]["ifInState"], state);
+        assert_eq!(call[1]["destroy"], json!(batch));
+    }
+    assert!(calls.try_recv().is_err());
+    Ok(())
+}
+
+#[tokio::test]
+async fn large_delete_aborts_without_writes_if_the_last_batch_has_changed() -> TestResult {
+    let ids = ["a", "b", "c", "d"].map(EmailId::from);
+    let trash = MailboxId::from("trash");
+    let mut changed = trash_members(&["d"]);
+    changed[0][1]["state"] = json!("newer");
+    let (client, mut calls) = mock_server(vec![trash_members(&["a", "b", "c"]), changed]).await?;
+    assert!(delete_emails(&client, &ids, &trash, &trash).await.is_err());
+    assert_eq!(calls.try_recv()?[0], "Email/get");
+    assert_eq!(calls.try_recv()?[0], "Email/get");
+    assert!(calls.try_recv().is_err());
+    Ok(())
+}
+
+#[tokio::test]
+async fn mark_read_honors_the_servers_set_limit_without_replaying_ids() -> TestResult {
+    let ids = ["a", "b", "c", "d", "e"].map(EmailId::from);
+    let (client, mut calls) = mock_server(vec![
+        json!([["Email/set",{"updated":{"a":null,"b":null,"c":null,"d":null}},"s0"]]),
+        json!([["Email/set",{"updated":{"e":null}},"s0"]]),
+    ])
+    .await?;
+    let result = bulk_set_keyword(&client, &ids, "$seen", true).await?;
+    assert_eq!(result.confirmed, ids);
+    for batch in [&ids[..4], &ids[4..]] {
+        let call = calls.try_recv()?;
+        let updates = call[1]["update"].as_object().ok_or("missing updates")?;
+        assert_eq!(updates.len(), batch.len());
+        for id in batch {
+            assert_eq!(updates[id.as_str()], json!({"keywords/$seen":true}));
+        }
+    }
+    assert!(calls.try_recv().is_err());
     Ok(())
 }

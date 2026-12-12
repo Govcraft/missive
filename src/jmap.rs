@@ -1047,58 +1047,151 @@ fn email_set_error(error: jmap_client::Error) -> MissiveError {
     })
 }
 
-/// Check the entire selection before changing anything. A mailbox switch or
-/// another client moving a message must never turn a soft delete into a destroy.
+/// Check all selected messages before writing. A stale selection must never
+/// turn a move to Trash into a permanent deletion.
+async fn selection_state(
+    client: &Client,
+    ids: &[EmailId],
+    source: &MailboxId,
+) -> Result<String, MissiveError> {
+    let limit = client
+        .session()
+        .core_capabilities()
+        .map_or(500, |caps| caps.max_objects_in_get().clamp(1, 500));
+    let mut state = None;
+    for batch in ids.chunks(limit) {
+        let mut read = client.build();
+        read.get_email()
+            .ids(batch.iter().map(EmailId::as_str))
+            .properties([email::Property::Id, email::Property::MailboxIds]);
+        let snapshot = read.send_get_email().await.map_err(|e| {
+            MissiveError::Jmap(JmapErrorKind::QueryFailed {
+                method: "Email/get".to_owned(),
+                message: e.to_string(),
+            })
+        })?;
+        let members: std::collections::HashSet<_> = snapshot
+            .list()
+            .iter()
+            .filter(|message| message.mailbox_ids().contains(&source.as_str()))
+            .filter_map(|message| message.id())
+            .collect();
+        if snapshot.state().is_empty()
+            || state
+                .as_deref()
+                .is_some_and(|previous| previous != snapshot.state())
+            || !snapshot.not_found().is_empty()
+            || batch.iter().any(|id| !members.contains(id.as_str()))
+        {
+            return Err(selection_changed());
+        }
+        state = Some(snapshot.state().to_owned());
+    }
+    state.ok_or_else(selection_changed)
+}
+
+#[derive(Clone, Copy)]
+enum MailChange<'a> {
+    Destroy,
+    Move(&'a MailboxId, &'a MailboxId),
+    Keyword(&'a str, bool),
+}
+
+impl MailChange<'_> {
+    async fn send(
+        self,
+        client: &Client,
+        ids: &[EmailId],
+        state: Option<&str>,
+    ) -> Result<(MutationOutcome, String), MissiveError> {
+        let mut request = client.build();
+        let changes = request.set_email();
+        if let Some(state) = state {
+            if state.is_empty() {
+                return Err(selection_changed());
+            }
+            changes.if_in_state(state);
+        }
+        match self {
+            Self::Destroy => {
+                changes.destroy(ids.iter().map(EmailId::as_str));
+            }
+            Self::Move(source, target) => {
+                for id in ids {
+                    changes
+                        .update(id.as_str())
+                        .mailbox_id(source.as_str(), false)
+                        .mailbox_id(target.as_str(), true);
+                }
+            }
+            Self::Keyword(keyword, value) => {
+                for id in ids {
+                    changes.update(id.as_str()).keyword(keyword, value);
+                }
+            }
+        }
+        let mut result = request.send_set_email().await.map_err(email_set_error)?;
+        let next = result.take_new_state();
+        let outcome = if matches!(self, Self::Destroy) {
+            MutationOutcome::collect(ids, |id| result.destroyed(id))
+        } else {
+            MutationOutcome::updates(ids, result)
+        };
+        Ok((outcome, next))
+    }
+
+    async fn apply(
+        self,
+        client: &Client,
+        ids: &[EmailId],
+        mut state: Option<String>,
+    ) -> Result<MutationOutcome, MissiveError> {
+        let limit = client
+            .session()
+            .core_capabilities()
+            .map_or(500, |caps| caps.max_objects_in_set().clamp(1, 500));
+        let mut outcome = MutationOutcome::default();
+        for batch in ids.chunks(limit) {
+            match self.send(client, batch, state.as_deref()).await {
+                Ok((part, next)) => {
+                    // Chain conditional writes to the state returned by the last batch.
+                    if state.is_some() {
+                        state = Some(next);
+                    }
+                    outcome.confirmed.extend(part.confirmed);
+                    outcome.failed.extend(part.failed);
+                }
+                Err(error) if outcome.confirmed.is_empty() => return Err(error),
+                Err(error) => {
+                    // Do not replay a partially executed request. Report the unconfirmed tail.
+                    let completed = outcome.confirmed.len() + outcome.failed.len();
+                    outcome.failed.extend(
+                        ids[completed..]
+                            .iter()
+                            .cloned()
+                            .map(|id| (id, error.clone())),
+                    );
+                    break;
+                }
+            }
+        }
+        Ok(outcome)
+    }
+}
+
 pub async fn delete_emails(
     client: &Client,
     ids: &[EmailId],
     source: &MailboxId,
     trash: &MailboxId,
 ) -> Result<MutationOutcome, MissiveError> {
-    let mut read = client.build();
-    read.get_email()
-        .ids(ids.iter().map(EmailId::as_str))
-        .properties([email::Property::Id, email::Property::MailboxIds]);
-    let snapshot = read.send_get_email().await.map_err(|e| {
-        MissiveError::Jmap(JmapErrorKind::QueryFailed {
-            method: "Email/get".to_owned(),
-            message: e.to_string(),
-        })
-    })?;
-    let members: std::collections::HashSet<_> = snapshot
-        .list()
-        .iter()
-        .filter(|message| message.mailbox_ids().contains(&source.as_str()))
-        .filter_map(|message| message.id())
-        .collect();
-    if ids.is_empty()
-        || snapshot.state().is_empty()
-        || !snapshot.not_found().is_empty()
-        || ids.iter().any(|id| !members.contains(id.as_str()))
-    {
-        return Err(MissiveError::Jmap(JmapErrorKind::Unknown {
-            message: "Selection changed. Refresh the folder and select the messages again.".into(),
-        }));
-    }
-
-    let mut write = client.build();
-    let changes = write.set_email().if_in_state(snapshot.state());
-    if source == trash {
-        changes.destroy(ids.iter().map(EmailId::as_str));
+    let state = selection_state(client, ids, source).await?;
+    let change = if source == trash {
+        MailChange::Destroy
     } else {
-        for id in ids {
-            changes
-                .update(id.as_str())
-                .mailbox_id(source.as_str(), false)
-                .mailbox_id(trash.as_str(), true);
-        }
-    }
-    let mut result = write.send_set_email().await.map_err(email_set_error)?;
-    Ok(if source == trash {
-        MutationOutcome::collect(ids, |id| result.destroyed(id))
-    } else {
-        MutationOutcome::updates(ids, result)
-    })
+        MailChange::Move(source, trash)
+    };
+    change.apply(client, ids, Some(state)).await
 }
 
 pub async fn find_mailbox_by_role(client: &Client, role: &str) -> Result<MailboxId, MissiveError> {
@@ -1136,20 +1229,9 @@ pub async fn bulk_move_emails(
     from_mailbox_id: &MailboxId,
     to_mailbox_id: &MailboxId,
 ) -> Result<MutationOutcome, MissiveError> {
-    trace!(
-        "Bulk moving {} emails from {from_mailbox_id} to {to_mailbox_id}",
-        email_ids.len()
-    );
-    let mut request = client.build();
-    let set_req = request.set_email();
-    for id in email_ids {
-        set_req
-            .update(id.as_str())
-            .mailbox_id(from_mailbox_id.as_str(), false)
-            .mailbox_id(to_mailbox_id.as_str(), true);
-    }
-    let response = request.send_set_email().await.map_err(email_set_error)?;
-    Ok(MutationOutcome::updates(email_ids, response))
+    MailChange::Move(from_mailbox_id, to_mailbox_id)
+        .apply(client, email_ids, None)
+        .await
 }
 
 pub async fn bulk_set_keyword(
@@ -1158,17 +1240,9 @@ pub async fn bulk_set_keyword(
     keyword: &str,
     value: bool,
 ) -> Result<MutationOutcome, MissiveError> {
-    trace!(
-        "Bulk setting keyword '{keyword}'={value} on {} emails",
-        email_ids.len()
-    );
-    let mut request = client.build();
-    let set_req = request.set_email();
-    for id in email_ids {
-        set_req.update(id.as_str()).keyword(keyword, value);
-    }
-    let response = request.send_set_email().await.map_err(email_set_error)?;
-    Ok(MutationOutcome::updates(email_ids, response))
+    MailChange::Keyword(keyword, value)
+        .apply(client, email_ids, None)
+        .await
 }
 
 fn format_timestamp(ts: i64, now: DateTime<Local>) -> String {

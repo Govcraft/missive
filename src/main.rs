@@ -152,7 +152,13 @@ where
                 .route("/mailboxes", get(routes::mailboxes::list_mailboxes))
                 .route("/emails", get(routes::emails::list_emails))
                 .route("/emails/unread-ids", get(routes::emails::unread_ids))
-                .route("/emails/bulk", post(routes::emails::bulk_action))
+                .route(
+                    "/emails/bulk",
+                    // Large ID lists may exceed Axum's default form limit. The
+                    // service-wide request body limit still applies.
+                    post(routes::emails::bulk_action)
+                        .layer(axum::extract::DefaultBodyLimit::max(10 * 1024 * 1024)),
+                )
                 .route(
                     "/emails/{id}",
                     get(routes::emails::get_email).delete(routes::emails::delete_email),

@@ -815,8 +815,14 @@ pub async fn bulk_action(
         return Ok(keep_view_with_error(&session, flash.message).await);
     }
     push_flash(&session, flash).await;
-    let remove = matches!(form.action.as_str(), "delete" | "archive" | "spam");
-    changed_rows(if remove { &outcome.confirmed } else { &[] })
+    // Only a fraction of the selection may be rendered. Reload the current
+    // list once instead of sending a delete fragment per confirmed message.
+    let mut response = changed_rows(&[])?;
+    response.headers_mut().insert(
+        "HX-Trigger-After-Swap",
+        axum::http::HeaderValue::from_static("bulkActionCompleted"),
+    );
+    Ok(response)
 }
 
 async fn apply_bulk_action(
@@ -880,6 +886,12 @@ fn bulk_feedback(outcome: &jmap::MutationOutcome, label: &str) -> FlashMessage {
     let noun = if count == 1 { "email" } else { "emails" };
     if outcome.failed.is_empty() {
         return FlashMessage::success(format!("{count} {noun} {label}"));
+    }
+    if count + outcome.failed.len() > 10 {
+        let failed = outcome.failed.len();
+        return FlashMessage::error(format!(
+            "{count} {noun} {label}. Could not confirm the remaining {failed}. Refresh before retrying."
+        ));
     }
     let confirmed = outcome
         .confirmed
@@ -1195,6 +1207,60 @@ mod tests {
         let html = std::str::from_utf8(&body)?;
         assert!(html.contains("email-row-first"));
         assert!(!html.contains("email-row-second"));
+        Ok(())
+    }
+
+    #[test]
+    fn large_partial_selections_report_counts_instead_of_listing_ids() {
+        let outcome = jmap::MutationOutcome {
+            confirmed: (0..500)
+                .map(|i| EmailId::from(format!("item{i}")))
+                .collect(),
+            failed: vec![(
+                EmailId::from("last"),
+                MissiveError::Jmap(JmapErrorKind::NoRecipient),
+            )],
+        };
+        let message = bulk_feedback(&outcome, "archived").message;
+        assert!(message.contains("500 emails archived"));
+        assert!(message.contains("remaining 1"));
+        assert!(!message.contains("item"));
+    }
+
+    #[tokio::test]
+    async fn bulk_updates_refresh_the_list_once_instead_of_rendering_unloaded_rows()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        use crate::jmap::mail_tests::mock_server;
+        use serde_json::json;
+        let (client, mut calls) = mock_server(vec![
+            json!([["Email/set",{"updated":{"first":null,"unloaded":null}},"s0"]]),
+        ])
+        .await?;
+        let session = Session::new(
+            None,
+            Arc::new(acton_service::session::MemoryStore::default()),
+            None,
+        );
+        let response = bulk_action(
+            AuthenticatedClient(Arc::new(client), "test".into(), session),
+            Form(BulkActionForm {
+                action: "read".into(),
+                mailbox_id: MailboxId::from("inbox"),
+                email_ids: "first,unloaded".into(),
+            }),
+        )
+        .await?
+        .into_response();
+        assert_eq!(
+            response.headers()["HX-Trigger-After-Swap"],
+            "bulkActionCompleted"
+        );
+        assert_eq!(
+            calls.try_recv()?[1]["update"]["unloaded"],
+            json!({"keywords/$seen":true})
+        );
+        let body = axum::body::to_bytes(response.into_body(), 4096).await?;
+        assert!(!std::str::from_utf8(&body)?.contains("hx-swap-oob"));
         Ok(())
     }
 
