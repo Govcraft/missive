@@ -62,7 +62,9 @@ pub async fn serve(
         });
     }
 
-    let session_config = config.session.clone().unwrap_or_default();
+    // Install exactly one session layer. We initialize it here so Redis connection
+    // failures abort startup instead of leaving routes without a session store.
+    let session_config = config.session.take().unwrap_or_default();
 
     let routes = match session_config.storage {
         SessionStorage::Redis => {
@@ -92,7 +94,10 @@ pub async fn serve(
     let service = ServiceBuilder::<MissiveConfig>::new()
         .with_config(config.clone())
         .with_routes(routes)
-        .build();
+        .try_build()
+        .map_err(|e| CliError::ServeFailed {
+            message: e.to_string(),
+        })?;
 
     // Submit webhook worker if configured (between build and serve)
     if let Some(ref webhook_config) = config.custom.webhook {
