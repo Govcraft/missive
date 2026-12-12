@@ -264,7 +264,10 @@ fn parse_duration_parts(duration: &str) -> (String, String) {
     (hours.to_string(), minutes.to_string())
 }
 
-pub fn parse_start_display(start: &str, show_without_time: bool) -> (String, String, Option<NaiveDate>) {
+pub fn parse_start_display(
+    start: &str,
+    show_without_time: bool,
+) -> (String, String, Option<NaiveDate>) {
     // start is like "2025-06-19T00:00:00" or "2025-06-23T20:00:00"
     let date_part = start.get(..10).unwrap_or(start);
     let time_part = start.get(11..16).unwrap_or("");
@@ -337,8 +340,8 @@ fn build_participants(
 pub fn event_card_to_summary(card: &JsCalendarEvent) -> Option<EventSummary> {
     let id = card.id.as_ref()?;
     let title = card.title.clone().unwrap_or_default();
-    let is_all_day = card.show_without_time.unwrap_or(false)
-        || card.duration.as_deref() == Some("P1D");
+    let is_all_day =
+        card.show_without_time.unwrap_or(false) || card.duration.as_deref() == Some("P1D");
     let start = card.start.as_deref().unwrap_or("");
     let (date_display, time_display, start_date) = parse_start_display(start, is_all_day);
 
@@ -356,8 +359,8 @@ pub fn event_card_to_summary(card: &JsCalendarEvent) -> Option<EventSummary> {
 pub fn event_card_to_detail(card: &JsCalendarEvent) -> Option<EventDetail> {
     let id = card.id.as_ref()?;
     let title = card.title.clone().unwrap_or_default();
-    let is_all_day = card.show_without_time.unwrap_or(false)
-        || card.duration.as_deref() == Some("P1D");
+    let is_all_day =
+        card.show_without_time.unwrap_or(false) || card.duration.as_deref() == Some("P1D");
     let start = card.start.as_deref().unwrap_or("");
     let (date_display, time_display, _) = parse_start_display(start, is_all_day);
     let duration_display = card
@@ -704,8 +707,7 @@ pub async fn fetch_events_for_range(
             if let (Some(original), Some(rs), Some(re)) =
                 (summary.start_date, range_start, range_end)
                 && (original < rs || original > re)
-                && let Some(occurrence) =
-                    compute_recurrence_in_range(&card, original, rs, re)
+                && let Some(occurrence) = compute_recurrence_in_range(&card, original, rs, re)
             {
                 summary.start_date = Some(occurrence);
                 summary.date_display = occurrence.format("%B %-d, %Y").to_string();
@@ -716,7 +718,7 @@ pub async fn fetch_events_for_range(
         .collect();
 
     // Sort by start date
-    events.sort_by(|a, b| a.start_date.cmp(&b.start_date));
+    events.sort_by_key(|event| event.start_date);
 
     trace!("fetch_events_for_range: {} events", events.len());
     Ok(events)
@@ -865,10 +867,7 @@ pub async fn update_event(
     Ok(())
 }
 
-pub async fn delete_event(
-    client: &Client,
-    event_id: &CalendarEventId,
-) -> Result<(), MissiveError> {
+pub async fn delete_event(client: &Client, event_id: &CalendarEventId) -> Result<(), MissiveError> {
     let account_id = client.default_account_id();
 
     let request = jmap_raw::build_jmap_request(
@@ -907,8 +906,6 @@ pub async fn delete_event(
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
-
     use super::*;
 
     // --- parse_duration_display ---
@@ -1001,7 +998,7 @@ mod tests {
     // --- event_card_to_summary ---
 
     #[test]
-    fn summary_from_timed_event() {
+    fn summary_from_timed_event() -> Result<(), &'static str> {
         let card = JsCalendarEvent {
             id: Some("e1".to_string()),
             title: Some("Team Meeting".to_string()),
@@ -1010,14 +1007,15 @@ mod tests {
             show_without_time: Some(false),
             ..Default::default()
         };
-        let summary = event_card_to_summary(&card).unwrap();
+        let summary = event_card_to_summary(&card).ok_or("missing event summary")?;
         assert_eq!(summary.title, "Team Meeting");
         assert_eq!(summary.time_display, "2 PM");
         assert!(!summary.is_all_day);
+        Ok(())
     }
 
     #[test]
-    fn summary_from_all_day_event() {
+    fn summary_from_all_day_event() -> Result<(), &'static str> {
         let card = JsCalendarEvent {
             id: Some("e2".to_string()),
             title: Some("Holiday".to_string()),
@@ -1026,9 +1024,10 @@ mod tests {
             show_without_time: Some(true),
             ..Default::default()
         };
-        let summary = event_card_to_summary(&card).unwrap();
+        let summary = event_card_to_summary(&card).ok_or("missing event summary")?;
         assert!(summary.is_all_day);
         assert_eq!(summary.time_display, "");
+        Ok(())
     }
 
     #[test]
@@ -1077,16 +1076,17 @@ mod tests {
     }
 
     #[test]
-    fn calendar_month_event_dots() {
+    fn calendar_month_event_dots() -> Result<(), &'static str> {
         let mut events = HashSet::new();
-        events.insert(NaiveDate::from_ymd_opt(2026, 3, 14).unwrap());
+        events.insert(NaiveDate::from_ymd_opt(2026, 3, 14).ok_or("invalid test date")?);
         let month = build_calendar_month(2026, 3, None, &events);
         let march_14 = month
             .days
             .iter()
             .find(|d| d.day == 14 && d.is_current_month)
-            .unwrap();
+            .ok_or("March 14 missing from calendar")?;
         assert!(march_14.has_events);
+        Ok(())
     }
 
     // --- form_to_jscalendar ---
@@ -1106,7 +1106,11 @@ mod tests {
         assert_eq!(event.start.as_deref(), Some("2026-03-14T09:00:00"));
         assert_eq!(event.duration.as_deref(), Some("PT30M"));
         assert!(event.show_without_time.is_none());
-        assert!(event.calendar_ids.as_ref().unwrap().contains_key("cal1"));
+        assert!(
+            event
+                .calendar_ids
+                .is_some_and(|ids| ids.contains_key("cal1"))
+        );
     }
 
     #[test]
@@ -1141,42 +1145,37 @@ mod tests {
 
     // --- Live JMAP integration tests ---
 
-    async fn live_connect() -> jmap_client::client::Client {
+    type LiveResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+    async fn live_connect() -> LiveResult<Client> {
         dotenvy::dotenv().ok();
-        let username = std::env::var("EMAIL_USERNAME").expect("EMAIL_USERNAME");
-        let password = std::env::var("EMAIL_PASSWORD").expect("EMAIL_PASSWORD");
-        jmap_client::client::Client::new()
+        let username = std::env::var("EMAIL_USERNAME")?;
+        let password = std::env::var("EMAIL_PASSWORD")?;
+        Ok(Client::new()
             .credentials((username.as_str(), password.as_str()))
             .follow_redirects(["mail.govcraft.ai"])
             .connect("https://mail.govcraft.ai")
-            .await
-            .expect("Failed to connect to JMAP server")
+            .await?)
     }
 
     #[tokio::test]
     #[ignore = "requires live JMAP server"]
-    async fn live_fetch_events() {
-        let client = live_connect().await;
-        let events = fetch_events_for_range(&client, "2025-01-01", "2026-12-31")
-            .await
-            .expect("fetch_events_for_range failed");
+    async fn live_fetch_events() -> LiveResult {
+        let client = live_connect().await?;
+        let events = fetch_events_for_range(&client, "2025-01-01", "2026-12-31").await?;
         println!("Got {} events", events.len());
         for e in &events {
-            println!(
-                "  - {} | {} | {}",
-                e.title, e.time_display, e.location
-            );
+            println!("  - {} | {} | {}", e.title, e.time_display, e.location);
         }
         assert!(!events.is_empty(), "Expected at least one event");
+        Ok(())
     }
 
     #[tokio::test]
     #[ignore = "requires live JMAP server"]
-    async fn live_fetch_july_events_with_dates() {
-        let client = live_connect().await;
-        let events = fetch_events_for_range(&client, "2025-07-01", "2025-07-31")
-            .await
-            .expect("fetch_events failed");
+    async fn live_fetch_july_events_with_dates() -> LiveResult {
+        let client = live_connect().await?;
+        let events = fetch_events_for_range(&client, "2025-07-01", "2025-07-31").await?;
         println!("July 2025: {} events", events.len());
         let dates = event_dates_set(&events);
         println!("Event dates: {:?}", dates);
@@ -1187,21 +1186,21 @@ mod tests {
             );
         }
         assert!(!events.is_empty(), "Expected July events");
-        assert!(!dates.is_empty(), "Expected event dates set to be non-empty");
+        assert!(
+            !dates.is_empty(),
+            "Expected event dates set to be non-empty"
+        );
+        Ok(())
     }
 
     #[tokio::test]
     #[ignore = "requires live JMAP server"]
-    async fn live_fetch_event_detail() {
-        let client = live_connect().await;
-        let events = fetch_events_for_range(&client, "2025-01-01", "2026-12-31")
-            .await
-            .expect("fetch_events failed");
+    async fn live_fetch_event_detail() -> LiveResult {
+        let client = live_connect().await?;
+        let events = fetch_events_for_range(&client, "2025-01-01", "2026-12-31").await?;
         assert!(!events.is_empty(), "Need at least one event");
 
-        let detail = fetch_event_detail(&client, &events[0].id)
-            .await
-            .expect("fetch_event_detail failed");
+        let detail = fetch_event_detail(&client, &events[0].id).await?;
         println!(
             "Detail: {} | {} {} | dur={} | loc={} | participants={}",
             detail.title,
@@ -1212,5 +1211,6 @@ mod tests {
             detail.participants.len()
         );
         assert!(!detail.title.is_empty());
+        Ok(())
     }
 }

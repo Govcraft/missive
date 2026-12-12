@@ -445,7 +445,7 @@ fn build_display_emails(emails: &Option<HashMap<String, ContactEmail>>) -> Vec<D
             is_preferred: e.pref == Some(1),
         })
         .collect();
-    result.sort_by(|a, b| b.is_preferred.cmp(&a.is_preferred));
+    result.sort_by_key(|item| !item.is_preferred);
     result
 }
 
@@ -461,7 +461,7 @@ fn build_display_phones(phones: &Option<HashMap<String, ContactPhone>>) -> Vec<D
             is_preferred: p.pref == Some(1),
         })
         .collect();
-    result.sort_by(|a, b| b.is_preferred.cmp(&a.is_preferred));
+    result.sort_by_key(|item| !item.is_preferred);
     result
 }
 
@@ -508,7 +508,7 @@ pub fn contact_card_to_detail(card: &JsContactCard) -> Option<ContactDetail> {
 }
 
 pub fn group_contacts_alphabetically(mut contacts: Vec<ContactSummary>) -> Vec<ContactGroup> {
-    contacts.sort_by(|a, b| a.full_name.to_lowercase().cmp(&b.full_name.to_lowercase()));
+    contacts.sort_by_cached_key(|contact| contact.full_name.to_lowercase());
 
     let mut groups: Vec<ContactGroup> = Vec::new();
     for contact in contacts {
@@ -858,13 +858,12 @@ pub async fn fetch_contact_detail(
         })
     })?;
 
-    let card: JsContactCard =
-        serde_json::from_value(item.clone()).map_err(|e| {
-            MissiveError::Jmap(JmapErrorKind::ContactOperationFailed {
-                operation: "ContactCard/get".to_string(),
-                message: format!("deserialization failed: {e}"),
-            })
-        })?;
+    let card: JsContactCard = serde_json::from_value(item.clone()).map_err(|e| {
+        MissiveError::Jmap(JmapErrorKind::ContactOperationFailed {
+            operation: "ContactCard/get".to_string(),
+            message: format!("deserialization failed: {e}"),
+        })
+    })?;
 
     contact_card_to_detail(&card).ok_or_else(|| {
         MissiveError::Jmap(JmapErrorKind::NotFound {
@@ -914,14 +913,12 @@ pub async fn create_contact(
         }));
     }
 
-    let created_id = data["created"]["new1"]["id"]
-        .as_str()
-        .ok_or_else(|| {
-            MissiveError::Jmap(JmapErrorKind::ContactOperationFailed {
-                operation: "ContactCard/set create".to_string(),
-                message: "no id in created response".to_string(),
-            })
-        })?;
+    let created_id = data["created"]["new1"]["id"].as_str().ok_or_else(|| {
+        MissiveError::Jmap(JmapErrorKind::ContactOperationFailed {
+            operation: "ContactCard/set create".to_string(),
+            message: "no id in created response".to_string(),
+        })
+    })?;
 
     trace!("create_contact: created {created_id}");
     Ok(ContactId::from(created_id))
@@ -968,10 +965,7 @@ pub async fn update_contact(
     Ok(())
 }
 
-pub async fn delete_contact(
-    client: &Client,
-    contact_id: &ContactId,
-) -> Result<(), MissiveError> {
+pub async fn delete_contact(client: &Client, contact_id: &ContactId) -> Result<(), MissiveError> {
     let account_id = client.default_account_id();
 
     let request = jmap_raw::build_jmap_request(
@@ -1011,8 +1005,6 @@ pub async fn delete_contact(
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
-
     use super::*;
 
     fn make_card(id: &str, full_name: &str, email: &str) -> JsContactCard {
@@ -1044,11 +1036,7 @@ mod tests {
         }
     }
 
-    fn make_card_with_name_components(
-        id: &str,
-        given: &str,
-        surname: &str,
-    ) -> JsContactCard {
+    fn make_card_with_name_components(id: &str, given: &str, surname: &str) -> JsContactCard {
         JsContactCard {
             id: Some(id.to_string()),
             name: Some(ContactName {
@@ -1089,10 +1077,12 @@ mod tests {
     }
 
     #[test]
-    fn full_name_prefers_full_name_field() {
+    fn full_name_prefers_full_name_field() -> Result<(), &'static str> {
         let mut card = make_card_with_name_components("1", "Bob", "Jones");
-        card.name.as_mut().unwrap().full = Some("Robert Jones III".to_string());
+        card.name.as_mut().ok_or("missing contact name")?.full =
+            Some("Robert Jones III".to_string());
         assert_eq!(extract_full_name(&card), "Robert Jones III");
+        Ok(())
     }
 
     // --- extract_primary_email ---
@@ -1204,12 +1194,13 @@ mod tests {
     // --- contact_card_to_summary ---
 
     #[test]
-    fn summary_from_card() {
+    fn summary_from_card() -> Result<(), &'static str> {
         let card = make_card("abc", "Jane Doe", "jane@example.com");
-        let summary = contact_card_to_summary(&card).unwrap();
+        let summary = contact_card_to_summary(&card).ok_or("missing summary")?;
         assert_eq!(summary.id.as_str(), "abc");
         assert_eq!(summary.full_name, "Jane Doe");
         assert_eq!(summary.primary_email, "jane@example.com");
+        Ok(())
     }
 
     #[test]
@@ -1227,13 +1218,15 @@ mod tests {
     // --- contact_card_to_detail ---
 
     #[test]
-    fn detail_from_card_with_components() {
+    fn detail_from_card_with_components() -> Result<(), &'static str> {
         let mut card = make_card_with_name_components("d1", "Alice", "Wonderland");
-        card.name.as_mut().unwrap().full = Some("Alice Wonderland".to_string());
-        let detail = contact_card_to_detail(&card).unwrap();
+        card.name.as_mut().ok_or("missing contact name")?.full =
+            Some("Alice Wonderland".to_string());
+        let detail = contact_card_to_detail(&card).ok_or("missing contact detail")?;
         assert_eq!(detail.given_name, "Alice");
         assert_eq!(detail.surname, "Wonderland");
         assert_eq!(detail.full_name, "Alice Wonderland");
+        Ok(())
     }
 
     // --- ContactSummary methods ---
@@ -1316,7 +1309,7 @@ mod tests {
     // --- form_to_jscontact ---
 
     #[test]
-    fn form_to_card_basic() {
+    fn form_to_card_basic() -> Result<(), &'static str> {
         let form = ContactFormData {
             given_name: "Jane".to_string(),
             surname: "Doe".to_string(),
@@ -1324,9 +1317,17 @@ mod tests {
             ..Default::default()
         };
         let card = form_to_jscontact(&form);
-        assert_eq!(card.name.as_ref().unwrap().full.as_deref(), Some("Jane Doe"));
-        let emails = card.emails.as_ref().unwrap();
+        assert_eq!(
+            card.name
+                .as_ref()
+                .ok_or("missing contact name")?
+                .full
+                .as_deref(),
+            Some("Jane Doe")
+        );
+        let emails = card.emails.as_ref().ok_or("missing email addresses")?;
         assert_eq!(emails["e1"].address, "jane@example.com");
+        Ok(())
     }
 
     #[test]
@@ -1342,7 +1343,7 @@ mod tests {
     }
 
     #[test]
-    fn form_to_card_with_address() {
+    fn form_to_card_with_address() -> Result<(), &'static str> {
         let form = ContactFormData {
             street: "123 Main St".to_string(),
             city: "Denver".to_string(),
@@ -1351,10 +1352,11 @@ mod tests {
             ..Default::default()
         };
         let card = form_to_jscontact(&form);
-        let addrs = card.addresses.as_ref().unwrap();
+        let addrs = card.addresses.as_ref().ok_or("missing addresses")?;
         let addr = &addrs["a1"];
         assert_eq!(addr.locality.as_deref(), Some("Denver"));
         assert_eq!(addr.region.as_deref(), Some("CO"));
+        Ok(())
     }
 
     // --- titlecase_first ---
@@ -1376,41 +1378,44 @@ mod tests {
 
     // --- Live JMAP integration tests ---
 
-    async fn live_connect() -> jmap_client::client::Client {
+    type LiveResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+    async fn live_connect() -> LiveResult<Client> {
         dotenvy::dotenv().ok();
-        let username = std::env::var("EMAIL_USERNAME").expect("EMAIL_USERNAME");
-        let password = std::env::var("EMAIL_PASSWORD").expect("EMAIL_PASSWORD");
-        jmap_client::client::Client::new()
+        let username = std::env::var("EMAIL_USERNAME")?;
+        let password = std::env::var("EMAIL_PASSWORD")?;
+        Ok(Client::new()
             .credentials((username.as_str(), password.as_str()))
             .follow_redirects(["mail.govcraft.ai"])
             .connect("https://mail.govcraft.ai")
-            .await
-            .expect("Failed to connect to JMAP server")
+            .await?)
     }
 
     #[tokio::test]
     #[ignore = "requires live JMAP server"]
-    async fn live_fetch_contacts() {
-        let client = live_connect().await;
-        let (contacts, total) = fetch_contacts(&client, 0, 50, None)
-            .await
-            .expect("fetch_contacts failed");
+    async fn live_fetch_contacts() -> LiveResult {
+        let client = live_connect().await?;
+        let (contacts, total) = fetch_contacts(&client, 0, 50, None).await?;
         println!("Got {} contacts, total: {total:?}", contacts.len());
         for c in &contacts {
-            println!("  - {} <{}> [{}]", c.full_name, c.primary_email, c.initials());
+            println!(
+                "  - {} <{}> [{}]",
+                c.full_name,
+                c.primary_email,
+                c.initials()
+            );
         }
         assert!(!contacts.is_empty(), "Expected at least one contact");
+        Ok(())
     }
 
     #[tokio::test]
     #[ignore = "requires live JMAP server"]
-    async fn live_fetch_full_contact_detail() {
+    async fn live_fetch_full_contact_detail() -> LiveResult {
         // Contact "f" was created with all fields populated
-        let client = live_connect().await;
+        let client = live_connect().await?;
         let id = ContactId::from("f");
-        let detail = fetch_contact_detail(&client, &id)
-            .await
-            .expect("fetch_contact_detail failed");
+        let detail = fetch_contact_detail(&client, &id).await?;
         println!("name: {}", detail.full_name);
         println!("given: {}", detail.given_name);
         println!("surname: {}", detail.surname);
@@ -1432,20 +1437,17 @@ mod tests {
         assert!(!detail.phones.is_empty(), "expected phones");
         assert_eq!(detail.phones[0].number, "555-1234");
         assert!(!detail.addresses.is_empty(), "expected addresses");
+        Ok(())
     }
 
     #[tokio::test]
     #[ignore = "requires live JMAP server"]
-    async fn live_fetch_contact_detail() {
-        let client = live_connect().await;
-        let (contacts, _) = fetch_contacts(&client, 0, 1, None)
-            .await
-            .expect("fetch_contacts failed");
+    async fn live_fetch_contact_detail() -> LiveResult {
+        let client = live_connect().await?;
+        let (contacts, _) = fetch_contacts(&client, 0, 1, None).await?;
         assert!(!contacts.is_empty(), "Need at least one contact");
 
-        let detail = fetch_contact_detail(&client, &contacts[0].id)
-            .await
-            .expect("fetch_contact_detail failed");
+        let detail = fetch_contact_detail(&client, &contacts[0].id).await?;
         println!(
             "Detail: {} (given={}, surname={}, emails={})",
             detail.full_name,
@@ -1454,5 +1456,6 @@ mod tests {
             detail.emails.len()
         );
         assert!(!detail.full_name.is_empty());
+        Ok(())
     }
 }
