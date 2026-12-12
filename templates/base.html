@@ -81,7 +81,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="/static/images/apple-touch-icon.png">
-    <link rel="stylesheet" href="/static/css/app.css?v=9">
+    <link rel="stylesheet" href="/static/css/app.css?v=10">
     <link rel="stylesheet" href="/static/css/trix.css">
     <script src="/static/js/trix.js"></script>
     <script defer src="/static/js/compose.js"></script>
@@ -177,7 +177,7 @@ document.addEventListener('keydown', function(e) {
     // Escape — close modal or clear detail pane
     if (key === 'Escape') {
         if (dialog && dialog.open) return; // browser handles closing the dialog
-        if (document.querySelector('.bulk-checkbox:checked')) clearSelection();
+        if (document.getElementById('bulk-email-ids')?.value || document.querySelector('.select-unread[aria-busy]')) clearSelection();
         else if (detailPane && !composeForm) closeMessage();
         return;
     }
@@ -261,41 +261,6 @@ document.addEventListener('keydown', function(e) {
         if (btn) btn.click();
     }
 });
-function clearSelection() {
-    document.querySelectorAll('.bulk-checkbox:checked').forEach(box => box.checked = false);
-    document.body.dispatchEvent(new Event('bulkSelectionChanged'));
-}
-
-// Bulk selection management
-document.body.addEventListener('bulkSelectionChanged', function() {
-    var checked = document.querySelectorAll('.bulk-checkbox:checked');
-    const selectAll = document.querySelector('.select-all');
-    if (selectAll) {
-        selectAll.checked = checked.length > 0 && checked.length === document.querySelectorAll('.bulk-checkbox').length;
-        selectAll.indeterminate = checked.length > 0 && !selectAll.checked;
-    }
-    var bar = document.getElementById('bulk-actions-bar');
-    var countEl = document.getElementById('bulk-count');
-    var idsInput = document.getElementById('bulk-email-ids');
-    var mailboxInput = document.getElementById('bulk-mailbox-id');
-    var activeMailbox = document.getElementById('active-mailbox-id');
-
-    if (!bar) return;
-
-    const selected = Array.from(checked, cb => cb.value);
-    idsInput.value = selected.join(',');
-    mailboxInput.value = selected.length ? activeMailbox?.value || '' : '';
-    countEl.textContent = selected.length + ' selected';
-    bar.classList.toggle('hidden', !selected.length);
-});
-
-// Recompute after a list replacement, including when no rows remain.
-document.body.addEventListener('htmx:afterSwap', function(event) {
-    if (event.detail.target.id === 'email-list-pane') {
-        document.body.dispatchEvent(new Event('bulkSelectionChanged'));
-    }
-});
-
 </script>
 </body>
 </html>

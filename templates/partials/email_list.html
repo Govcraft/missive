@@ -14,8 +14,11 @@
 {% endif %}
 {% else %}
 <div class="selection-line">
-    <label><input type="checkbox" class="select-all"
-           onchange="document.querySelectorAll('.bulk-checkbox').forEach(cb => cb.checked = this.checked); document.body.dispatchEvent(new Event('bulkSelectionChanged'));"> Select all</label>
+    <label title="Select all loaded messages"><input type="checkbox" class="select-all"
+           onchange="selectLoaded(this.checked)"> Select all</label>
+    <button type="button" class="select-unread" onclick="selectUnread(this)"
+            title="Select all unread messages in these results, including those not yet loaded"
+            data-mailbox="{{ mailbox_id }}" data-search="{% if let Some(q) = search %}{{ q }}{% endif %}">Select unread</button>
     {% if let Some(total) = total_count %}
     <span>{{ total }} {% if *total == 1 %}message{% else %}messages{% endif %}</span>
     {% endif %}
@@ -71,7 +74,7 @@
 </ul>
 {% match next_position %}
 {% when Some with (pos) %}
-<div hx-get="/api/v1/emails?mailbox_id={{ mailbox_id }}&amp;position={{ pos }}{% if let Some(q) = search %}&amp;search={{ q }}{% endif %}"
+<div hx-get="/api/v1/emails?mailbox_id={{ mailbox_id }}&amp;position={{ pos }}{% if let Some(q) = search %}&amp;search={{ q|urlencode }}{% endif %}"
      hx-trigger="intersect once root:#email-list-pane threshold:0.1"
      hx-swap="outerHTML"
      class="flex items-center justify-center py-4 text-sm text-on-surface-faint">

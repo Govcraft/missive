@@ -578,7 +578,28 @@ hr.folder-heading { border-color: var(--color-border); margin-block: 10px; }
     justify-content: space-between;
     border-bottom: 1px solid var(--color-border);
 }
-.selection-line label { cursor: pointer; }
+.selection-line label { cursor: pointer; white-space: nowrap; }
+.selection-line > span { margin-left: auto; text-align: right; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.select-unread {
+    white-space: nowrap;
+    color: var(--ink-accent);
+    font-weight: 630;
+    padding-inline: 6px;
+    min-height: calc(var(--selection-height) - 1px);
+    border-radius: 7px;
+}
+.select-unread:hover { text-decoration: underline; text-underline-offset: 3px; }
+.select-unread[aria-busy] { cursor: progress; color: var(--color-on-surface-muted); }
+#selection-notice:not(:empty) {
+    margin: 8px 18px 0;
+    color: var(--ink-accent);
+    font-size: 13px;
+}
+#bulk-count { font-variant-numeric: tabular-nums; text-wrap: balance; }
+.selection-summary button { flex: none; }
+@media (max-width: 360px) {
+    #email-list-wrapper .selection-line { gap: 6px; padding-inline: 12px; font-size: 12px; }
+}
 @media (forced-colors: none) {
     .select-all, .bulk-checkbox {
         appearance: none;
@@ -648,8 +669,8 @@ hr.folder-heading { border-color: var(--color-border); margin-block: 10px; }
 .email-row a::before { content: ""; position: absolute; inset: 0; border-radius: 11px; }
 .email-row a:focus-visible { outline: none; }
 .email-row a:focus-visible::before { outline: 2px solid var(--color-ring); }
-#email-list-pane:has(.bulk-checkbox:checked) .selection-avatar input { opacity: 1; }
-#email-list-pane:has(.bulk-checkbox:checked) .selection-avatar .avatar { visibility: hidden; }
+#email-list-wrapper:has(#bulk-actions-bar:not(.hidden)) .selection-avatar input { opacity: 1; }
+#email-list-wrapper:has(#bulk-actions-bar:not(.hidden)) .selection-avatar .avatar { visibility: hidden; }
 .selection-avatar {
     display: grid;
     place-items: center;
@@ -1223,7 +1244,7 @@ hr.folder-heading { border-color: var(--color-border); margin-block: 10px; }
     .app-header nav a .icon { width: 18px; height: 18px; }
 }
 @media (max-height: 380px) {
-    #email-list-wrapper:has(.bulk-checkbox:checked) .search-field { display: none; }
+    #email-list-wrapper:has(#bulk-actions-bar:not(.hidden)) .search-field { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }

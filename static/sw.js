@@ -1,8 +1,8 @@
-var CACHE_NAME = 'missive-v9';
+var CACHE_NAME = 'missive-v10';
 var OFFLINE_URL = '/static/offline.html';
 
 var PRECACHE_URLS = [
-  '/static/css/app.css?v=9',
+  '/static/css/app.css?v=10',
   '/static/css/trix.css',
   '/static/js/trix.js',
   '/static/vendor/htmx.js',
@@ -10,6 +10,7 @@ var PRECACHE_URLS = [
   '/static/vendor/dm-sans.woff2',
   '/static/vendor/newsreader.woff2',
   '/static/js/compose.js',
+  '/static/js/selection.js?v=10',
   '/static/favicon.ico',
   '/static/images/missive.svg',
   '/static/images/coast.svg',

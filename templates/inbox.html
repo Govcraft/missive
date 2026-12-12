@@ -40,13 +40,14 @@
                        hx-target="#email-list-pane" hx-swap="innerHTML" hx-sync="#email-list-pane:replace" hx-include="#active-mailbox-id">
                 <kbd>/</kbd>
             </label>
+            <div id="selection-notice" role="status"></div>
             <div id="email-list-pane" class="flex-1 overflow-y-auto min-w-0"></div>
             {% include "partials/bulk_actions_bar.html" %}
         </section>
 
-        <!-- SSE-driven email list refresh (only when a mailbox is selected) -->
+        <!-- Reload the current results after a bulk change or a server update. -->
         <div hx-get="/api/v1/emails" hx-include="#active-mailbox-id, #search-input" hx-sync="#email-list-pane:drop"
-             hx-trigger="sse:emailsUpdated[document.getElementById('active-mailbox-id').value !== ''] delay:500ms"
+             hx-trigger="bulkActionCompleted from:body, sse:emailsUpdated[document.getElementById('active-mailbox-id').value !== ''] delay:500ms"
              hx-target="#email-list-pane" hx-swap="innerHTML"
              style="display:none">
         </div>
@@ -63,6 +64,7 @@
     <template id="reader-placeholder">{% include "partials/empty_state.html" %}</template>
 </div>
 
+<script src="/static/js/selection.js?v=10"></script>
 <script>
 const mailGrid = document.querySelector('.missive-grid');
 const reader = document.getElementById('email-detail-pane');
@@ -167,12 +169,12 @@ function groupFolders(list) {
 document.addEventListener('folderViewChanged', () => groupFolders(document.getElementById('mailbox-list')));
 
 function selectMailbox(link) {
+    clearSelection();
     const active = document.getElementById('active-mailbox-id');
     if (active.value !== link.dataset.id) {
         if (reader.querySelector('[data-email-detail]')) closeMessage();
         messageList.replaceChildren();
         previousListScroll = 0;
-        document.body.dispatchEvent(new Event('bulkSelectionChanged'));
     }
     document.querySelector('.mailbox-item[aria-current]')?.removeAttribute('aria-current');
     link.setAttribute('aria-current', 'page');
