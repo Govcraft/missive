@@ -1,6 +1,7 @@
 <ul class="folders">
     {% for mailbox in mailboxes %}
     <li {% if mailbox.role.is_empty() && mailbox.depth == 0 %}class="custom-folder"{% endif %}>
+        {% if mailbox.role.is_empty() && mailbox.depth == 0 %}<h2 class="eyebrow">Folders</h2>{% endif %}
         <a href="#" class="mailbox-item" data-id="{{ mailbox.id }}"
            hx-get="/api/v1/emails?mailbox_id={{ mailbox.id }}"
            hx-target="#email-list-pane" hx-sync="#email-detail-pane:replace" hx-swap="innerHTML"

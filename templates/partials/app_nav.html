@@ -37,8 +37,8 @@
                 <option value="dark">Dark</option>
             </select>
         </label>
-        <button type="button" onclick="toggleNotifications()"><span class="notification-label">Notifications</span></button>
-        <form action="/logout" method="POST"><button type="submit">Sign out</button></form>
+        <button type="button" onclick="toggleNotifications()"><svg class="icon" aria-hidden="true"><path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5ZM10 20q2 3 4 0"/></svg><span class="notification-label">Notifications</span></button>
+        <form action="/logout" method="POST"><button type="submit"><svg class="icon" aria-hidden="true"><path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5"/></svg>Sign out</button></form>
         <small>Missive {{ version }}</small>
     </div>
 </header>

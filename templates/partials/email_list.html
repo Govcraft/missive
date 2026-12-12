@@ -1,11 +1,14 @@
 {% if emails.is_empty() %}
 {% if next_position.is_none() %}
-<div class="flex items-center justify-center h-full text-sm text-on-surface-faint">
+<div class="empty-list">
     {% match search %}
     {% when Some with (q) %}
-    No results for &ldquo;{{ q }}&rdquo;
+    <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+    <strong>No results for &ldquo;{{ q }}&rdquo;</strong>
+    <button type="button" onclick="const search = document.getElementById('search-input'); search.value = ''; search.dispatchEvent(new Event('search')); search.focus()">Clear search</button>
     {% when None %}
-    No emails in this mailbox
+    <svg class="icon" aria-hidden="true"><use href="#i-inbox"/></svg>
+    <strong>This mailbox is empty</strong>
     {% endmatch %}
 </div>
 {% endif %}
@@ -50,12 +53,12 @@
                 </span>
             </div>
             <div class="subject truncate">
-                {{ email.subject }}
+                {% if email.subject.is_empty() %}(No subject){% else %}{{ email.subject }}{% endif %}
             </div>
             {% if !email.keywords.is_empty() %}
             <div class="flex flex-wrap gap-1 mt-0.5">
                 {% for kw in email.keywords %}
-                <span class="inline-flex items-center rounded-full bg-accent px-2 py-0.5 text-[0.625rem] font-medium text-accent-surface">{{ kw }}</span>
+                <span class="keyword">{{ kw }}</span>
                 {% endfor %}
             </div>
             {% endif %}
