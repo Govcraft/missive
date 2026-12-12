@@ -77,24 +77,13 @@ pub struct JsCalendarEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub free_busy_status: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub recurrence_rule: Option<RecurrenceRule>,
+    pub base_event_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recurrence_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub updated: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RecurrenceRule {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub frequency: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub interval: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub count: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub until: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -134,6 +123,7 @@ pub struct EventSummary {
 
 #[derive(Debug, Clone)]
 pub struct EventDetail {
+    pub is_recurring: bool,
     pub id: CalendarEventId,
     pub title: String,
     pub description: String,
@@ -378,7 +368,10 @@ pub fn event_card_to_detail(card: &JsCalendarEvent) -> Option<EventDetail> {
     let start_time_raw = start.get(11..16).unwrap_or("").to_string();
 
     Some(EventDetail {
-        id: CalendarEventId::from(id.as_str()),
+        // Expanded IDs address one occurrence for display. Writes target the series.
+        id: CalendarEventId::from(card.base_event_id.as_ref().unwrap_or(id).as_str()),
+        is_recurring: card.recurrence_id.is_some()
+            || card.base_event_id.as_ref().is_some_and(|base| base != id),
         title,
         description: card.description.clone().unwrap_or_default(),
         date_display,
@@ -508,81 +501,6 @@ pub fn form_to_jscalendar(form: &EventFormData, calendar_id: &str) -> JsCalendar
     }
 }
 
-/// For a recurring event, compute the occurrence date within the given range.
-/// Supports daily, weekly, monthly, yearly frequencies with optional interval.
-fn compute_recurrence_in_range(
-    card: &JsCalendarEvent,
-    original_start: NaiveDate,
-    range_start: NaiveDate,
-    range_end: NaiveDate,
-) -> Option<NaiveDate> {
-    let rule = card.recurrence_rule.as_ref()?;
-    let freq = rule.frequency.as_deref()?;
-    let interval = rule.interval.unwrap_or(1).max(1);
-
-    match freq {
-        "monthly" => {
-            let day = original_start.day();
-            // Try the same day-of-month within the range's month
-            let candidate =
-                NaiveDate::from_ymd_opt(range_start.year(), range_start.month(), day.min(28))?;
-            if candidate >= range_start && candidate <= range_end {
-                // Verify it's a valid recurrence step
-                let months_diff = (candidate.year() - original_start.year()) * 12
-                    + (candidate.month() as i32 - original_start.month() as i32);
-                if months_diff >= 0 && (months_diff as u32).is_multiple_of(interval) {
-                    return Some(candidate);
-                }
-            }
-            None
-        }
-        "weekly" => {
-            let days_since = (range_start - original_start).num_days();
-            if days_since < 0 {
-                return None;
-            }
-            let week_interval_days = interval as i64 * 7;
-            let remainder = days_since % week_interval_days;
-            let next = range_start + chrono::Duration::days(week_interval_days - remainder);
-            if next >= range_start && next <= range_end {
-                Some(next)
-            } else if remainder == 0 {
-                Some(range_start)
-            } else {
-                None
-            }
-        }
-        "daily" => {
-            let days_since = (range_start - original_start).num_days();
-            if days_since < 0 {
-                return None;
-            }
-            let remainder = days_since % interval as i64;
-            let next = if remainder == 0 {
-                range_start
-            } else {
-                range_start + chrono::Duration::days(interval as i64 - remainder)
-            };
-            if next <= range_end { Some(next) } else { None }
-        }
-        "yearly" => {
-            let candidate = NaiveDate::from_ymd_opt(
-                range_start.year(),
-                original_start.month(),
-                original_start.day().min(28),
-            )?;
-            if candidate >= range_start && candidate <= range_end {
-                let year_diff = candidate.year() - original_start.year();
-                if year_diff >= 0 && (year_diff as u32).is_multiple_of(interval) {
-                    return Some(candidate);
-                }
-            }
-            None
-        }
-        _ => None,
-    }
-}
-
 /// Extract event dates from a list of summaries for calendar dot indicators.
 pub fn event_dates_set(events: &[EventSummary]) -> HashSet<NaiveDate> {
     events.iter().filter_map(|e| e.start_date).collect()
@@ -629,99 +547,112 @@ async fn fetch_default_calendar_id(client: &Client) -> Result<String, MissiveErr
         })
 }
 
+const EVENT_PAGE_SIZE: usize = 200;
+
+fn event_query_args(
+    after: &str,
+    before: &str,
+    position: usize,
+) -> Result<serde_json::Value, MissiveError> {
+    let end = NaiveDate::parse_from_str(before, "%Y-%m-%d")
+        .ok()
+        .and_then(|date| date.succ_opt())
+        .ok_or_else(|| {
+            MissiveError::Jmap(JmapErrorKind::QueryFailed {
+                method: "CalendarEvent/query".into(),
+                message: "invalid end date".into(),
+            })
+        })?;
+    // Let JMAP apply exceptions, intervals, skip rules and time zones.
+    Ok(serde_json::json!({
+        "filter": {
+            "after": format!("{after}T00:00:00Z"),
+            "before": format!("{end}T00:00:00Z")
+        },
+        "expandRecurrences": true,
+        "calculateTotal": true,
+        "position": position,
+        "limit": EVENT_PAGE_SIZE
+    }))
+}
+
+fn summarize_occurrences(mut cards: Vec<JsCalendarEvent>) -> Vec<EventSummary> {
+    cards.sort_by(|a, b| a.start.cmp(&b.start));
+    cards.iter().filter_map(event_card_to_summary).collect()
+}
+
 pub async fn fetch_events_for_range(
     client: &Client,
     after: &str,
     before: &str,
 ) -> Result<Vec<EventSummary>, MissiveError> {
     let account_id = client.default_account_id();
+    let mut cards = Vec::new();
+    let mut position = 0;
+    loop {
+        let query = jmap_raw::build_jmap_request(
+            account_id,
+            USING_CALENDARS,
+            vec![(
+                "CalendarEvent/query",
+                event_query_args(after, before, position)?,
+                "q0",
+            )],
+        );
+        let response = jmap_raw::send_raw_jmap_request(client, &query).await?;
+        let page = jmap_raw::extract_method_response(&response, "q0")?;
+        let ids = page["ids"].as_array().ok_or_else(|| {
+            MissiveError::Jmap(JmapErrorKind::QueryFailed {
+                method: "CalendarEvent/query".into(),
+                message: "missing event IDs".into(),
+            })
+        })?;
+        if ids.is_empty() {
+            break;
+        }
+        if page["position"]
+            .as_u64()
+            .is_some_and(|actual| actual != position as u64)
+        {
+            return Err(MissiveError::Jmap(JmapErrorKind::QueryFailed {
+                method: "CalendarEvent/query".into(),
+                message: "unexpected page position".into(),
+            }));
+        }
 
-    // Step 1: CalendarEvent/query with date filter
-    let query_request = jmap_raw::build_jmap_request(
-        account_id,
-        USING_CALENDARS,
-        vec![(
-            "CalendarEvent/query",
-            serde_json::json!({
-                "filter": {
-                    "after": format!("{after}T00:00:00Z"),
-                    "before": format!("{before}T23:59:59Z")
-                },
-                "limit": 200
-            }),
-            "q0",
-        )],
-    );
-
-    let query_response = jmap_raw::send_raw_jmap_request(client, &query_request).await?;
-    let query_data = jmap_raw::extract_method_response(&query_response, "q0")?;
-
-    let ids: Vec<String> = query_data["ids"]
-        .as_array()
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str().map(String::from))
-                .collect()
-        })
-        .unwrap_or_default();
-
-    if ids.is_empty() {
-        return Ok(Vec::new());
+        let get = jmap_raw::build_jmap_request(
+            account_id,
+            USING_CALENDARS,
+            vec![(
+                "CalendarEvent/get",
+                serde_json::json!({
+                    "ids": ids,
+                    "properties": ["id", "title", "start", "duration", "showWithoutTime", "locations", "timeZone"]
+                }),
+                "g0",
+            )],
+        );
+        let result = jmap_raw::send_raw_jmap_request(client, &get).await?;
+        let data = jmap_raw::extract_method_response(&result, "g0")?;
+        let occurrences: Vec<JsCalendarEvent> = serde_json::from_value(data["list"].clone())
+            .map_err(|e| {
+                MissiveError::Jmap(JmapErrorKind::QueryFailed {
+                    method: "CalendarEvent/get".into(),
+                    message: format!("invalid event list: {e}"),
+                })
+            })?;
+        cards.extend(occurrences);
+        position += ids.len();
+        if page["total"]
+            .as_u64()
+            .map_or(ids.len() < EVENT_PAGE_SIZE, |total| {
+                position as u64 >= total
+            })
+        {
+            break;
+        }
     }
-
-    // Step 2: CalendarEvent/get
-    let get_request = jmap_raw::build_jmap_request(
-        account_id,
-        USING_CALENDARS,
-        vec![(
-            "CalendarEvent/get",
-            serde_json::json!({
-                "ids": ids,
-                "properties": ["id", "title", "start", "duration", "showWithoutTime", "locations", "timeZone", "recurrenceRule"]
-            }),
-            "g0",
-        )],
-    );
-
-    let get_response = jmap_raw::send_raw_jmap_request(client, &get_request).await?;
-    let get_data = jmap_raw::extract_method_response(&get_response, "g0")?;
-
-    let list = get_data["list"].as_array().ok_or_else(|| {
-        MissiveError::Jmap(JmapErrorKind::QueryFailed {
-            method: "CalendarEvent/get".to_string(),
-            message: "no list in response".to_string(),
-        })
-    })?;
-
-    let range_start = NaiveDate::parse_from_str(after, "%Y-%m-%d").ok();
-    let range_end = NaiveDate::parse_from_str(before, "%Y-%m-%d").ok();
-
-    let mut events: Vec<EventSummary> = list
-        .iter()
-        .filter_map(|item| {
-            let card: JsCalendarEvent = serde_json::from_value(item.clone()).ok()?;
-            let mut summary = event_card_to_summary(&card)?;
-
-            // For recurring events whose start_date is outside the range,
-            // compute the occurrence date within the viewed range
-            if let (Some(original), Some(rs), Some(re)) =
-                (summary.start_date, range_start, range_end)
-                && (original < rs || original > re)
-                && let Some(occurrence) = compute_recurrence_in_range(&card, original, rs, re)
-            {
-                summary.start_date = Some(occurrence);
-                summary.date_display = occurrence.format("%B %-d, %Y").to_string();
-            }
-
-            Some(summary)
-        })
-        .collect();
-
-    // Sort by start date
-    events.sort_by_key(|event| event.start_date);
-
-    trace!("fetch_events_for_range: {} events", events.len());
-    Ok(events)
+    Ok(summarize_occurrences(cards))
 }
 
 pub async fn fetch_event_detail(
@@ -740,7 +671,7 @@ pub async fn fetch_event_detail(
                     "id", "title", "description", "start", "duration",
                     "timeZone", "showWithoutTime", "status", "calendarIds",
                     "locations", "participants", "freeBusyStatus",
-                    "created", "updated"
+                    "created", "updated", "baseEventId", "recurrenceId"
                 ]
             }),
             "g0",
@@ -907,6 +838,52 @@ pub async fn delete_event(client: &Client, event_id: &CalendarEventId) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expanded_query_includes_entire_last_day() -> Result<(), MissiveError> {
+        let query = event_query_args("2024-02-01", "2024-02-29", 200)?;
+        assert_eq!(query["expandRecurrences"], true);
+        assert_eq!(query["filter"]["after"], "2024-02-01T00:00:00Z");
+        assert_eq!(query["filter"]["before"], "2024-03-01T00:00:00Z");
+        assert_eq!(query["position"], 200);
+        assert!(event_query_args("2023-02-01", "2023-02-29", 0).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn keeps_all_expanded_dates_and_targets_series_for_writes()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let days = [
+            "2024-02-29",
+            "2024-03-01",
+            "2024-03-08",
+            "2024-03-15",
+            "2024-03-22",
+            "2024-03-29",
+            "2024-03-31",
+        ];
+        let cards = days
+            .iter()
+            .rev()
+            .map(|day| {
+                serde_json::from_value(serde_json::json!({
+                    "id": format!("instance-{day}"), "baseEventId": "series",
+                    "start": format!("{day}T09:00:00"), "recurrenceId": format!("{day}T09:00:00")
+                }))
+            })
+            .collect::<Result<Vec<JsCalendarEvent>, _>>()?;
+        let detail = event_card_to_detail(&cards[0]).ok_or("missing event")?;
+        assert!(detail.is_recurring);
+        assert_eq!(detail.id.as_str(), "series");
+        assert_eq!(detail.start_date, "2024-03-31");
+        let summaries = summarize_occurrences(cards);
+        assert_eq!(summaries.len(), days.len());
+        for (summary, day) in summaries.iter().zip(days) {
+            assert_eq!(summary.id.as_str(), format!("instance-{day}"));
+            assert_eq!(summary.start_date, Some(day.parse()?));
+        }
+        Ok(())
+    }
 
     // --- parse_duration_display ---
 
