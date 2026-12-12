@@ -13,6 +13,7 @@ engine=${CONTAINER_ENGINE:-docker}
 work=$(mktemp -d)
 container=
 cleanup() {
+    \cd "$root"
     if [[ -n "$container" ]]; then "$engine" rm "$container" >/dev/null; fi
     rm -rf -- "$work"
 }
@@ -54,9 +55,11 @@ cp LICENSE-APACHE LICENSE-MIT "$work/$bundle/"
 cp static/vendor/*-LICENSE "$work/$bundle/"
 printf '%s\n' "$revision" >"$work/$bundle/REVISION"
 tar -czf "$work/artifacts/$bundle.tar.gz" -C "$work" "$bundle"
-\cd "$work/artifacts"
-sha256sum "$crate" "$bundle.tar.gz" >SHA256SUMS
-sha256sum --check SHA256SUMS
+(
+    \cd "$work/artifacts"
+    sha256sum "$crate" "$bundle.tar.gz" >SHA256SUMS
+    sha256sum --check SHA256SUMS
+)
 mkdir -p "$root/target/dist"
 mv -T "$work/artifacts" "$out"
 printf 'Artifacts: %s\nImage: %s\n' "$out" "$image"
