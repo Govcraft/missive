@@ -97,7 +97,7 @@ Missive provides a complete webmail experience with calendar and contacts, insta
 
 ## Getting Started
 
-Missive requires a running JMAP-compliant mail server such as [Stalwart](https://stalw.art/). For building from source, you need Rust 1.85+ (2024 edition), Node.js 22+, and [pnpm](https://pnpm.io/).
+Missive requires a running JMAP-compliant mail server such as [Stalwart](https://stalw.art/). For building from source, you need Rust 1.89+ (2024 edition), Node.js 22+, and [pnpm](https://pnpm.io/).
 
 ### Quick Start: Binary
 

@@ -4,9 +4,9 @@ version = "0.5.1"
 edition = "2024"
 
 [dependencies]
-acton-service = { version = "0.19", features = ["htmx-full", "session-redis", "journald"] }
-ammonia = "4.1.2"
-askama = "0.15.4"
+acton-service = { version = "0.47.0", features = ["htmx-full", "session-redis", "journald"] }
+ammonia = "4.2.6"
+askama = "0.16"
 axum = { version = "0.8.8", features = ["multipart"] }
 chrono = "0.4.44"
 clap = { version = "4.5.60", features = ["derive"] }
@@ -16,18 +16,21 @@ futures-util = "0.3.32"
 hex = "0.4.3"
 hmac = "0.12.1"
 html2text = "0.16.7"
-jmap-client = "0.4.0"
-reqwest = "0.13.2"
+jmap-client = "0.4.5"
+reqwest = "0.13.5"
 rust-embed = { version = "8.11.0", features = ["mime-guess"] }
 secrecy = { version = "0.10.3", features = ["serde"] }
 serde = { version = "1.0.228", features = ["derive"] }
-serde_json = "1.0.149"
+serde_json = "1.0.157"
 sha2 = "0.10.9"
-toml = "1.0.6"
+toml = "1.2.3"
 tower-sessions-core = "0.14.0"
 
 [dev-dependencies]
 dotenvy = "0.15.7"
+rcgen = "0.14.12"
 serde_urlencoded = "0.7.1"
+tempfile = "3.27.0"
 tokio = { version = "1.50.0", features = ["macros", "rt-multi-thread"] }
-url = "2.5.8"
+tokio-rustls = "0.26.6"
+url = "2.5.9"
