@@ -2,10 +2,15 @@
 .*
 !.gitignore
 
-# Text and markdown files (except README.md)
+# Keep local notes private. Track only public documentation.
 *.txt
 *.md
 !README.md
+!/CHANGELOG.md
+!/docs/mailbox.md
+!/docs/deployment.md
+!/docs/webhooks.md
+!/docs/releasing.md
 
 # Node
 node_modules/
