@@ -1,20 +1,16 @@
-<div class="flex flex-col items-center justify-center h-full text-center px-4">
-    <svg class="size-20 text-sky-400/40 empty-state-icon" fill="none" stroke="currentColor" stroke-width="0.75" viewBox="0 0 24 24" aria-hidden="true">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25m19.5 0v.243a2.25 2.25 0 0 1-1.07 1.916l-7.5 4.615a2.25 2.25 0 0 1-2.36 0L3.32 8.91a2.25 2.25 0 0 1-1.07-1.916V6.75" />
+<div class="empty-reader">
+    <svg viewBox="0 0 164 120" width="164" height="120" fill="none" aria-hidden="true">
+        <circle cx="82" cy="60" r="54" fill="var(--color-primary-surface)"/>
+        <path d="M4 69q22-25 35-6t-16 9q-6-12 28-17M125 57q30 3 34-22" stroke="var(--ink-accent)" stroke-dasharray="3 5" stroke-linecap="round"/>
+        <g transform="rotate(-10 82 60)" stroke="var(--ink-accent)" stroke-width="1.8" stroke-linejoin="round">
+            <path fill="var(--color-surface)" d="M46 49 82 24l36 25v43H46Z"/>
+            <rect x="56" y="32" width="52" height="49" rx="4" fill="var(--color-surface)"/>
+            <path d="M67 45h29m-29 8h21" opacity=".55"/>
+            <path d="m46 49 36 25 36-25v43H46Z" fill="var(--color-primary-surface)"/>
+            <path d="m46 92 36-25 36 25Z" fill="var(--color-surface)"/>
+        </g>
     </svg>
-    <h3 class="mt-4 text-lg font-semibold text-on-surface" id="empty-state-greeting"></h3>
-    <p class="mt-1 text-sm text-on-surface-muted">Select an email from the list to read it here.</p>
-    <div class="mt-8 grid grid-cols-2 gap-x-8 gap-y-2 text-xs text-on-surface-faint">
-        <div><kbd class="inline-flex items-center justify-center w-5 h-5 rounded border border-border-strong bg-surface-raised text-on-surface-muted font-mono text-[10px]">j</kbd> <span class="ml-1">next email</span></div>
-        <div><kbd class="inline-flex items-center justify-center w-5 h-5 rounded border border-border-strong bg-surface-raised text-on-surface-muted font-mono text-[10px]">k</kbd> <span class="ml-1">previous email</span></div>
-        <div><kbd class="inline-flex items-center justify-center w-5 h-5 rounded border border-border-strong bg-surface-raised text-on-surface-muted font-mono text-[10px]">c</kbd> <span class="ml-1">compose</span></div>
-        <div><kbd class="inline-flex items-center justify-center w-5 h-5 rounded border border-border-strong bg-surface-raised text-on-surface-muted font-mono text-[10px]">/</kbd> <span class="ml-1">search</span></div>
-    </div>
+    <h2>Select a message</h2>
+    <p>Choose an email from the list to read it here.</p>
+    <button type="button" onclick="document.getElementById('shortcuts-dialog').showModal()"><kbd>?</kbd> Keyboard shortcuts</button>
 </div>
-<script>
-(function() {
-    var h = new Date().getHours();
-    var g = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-    document.getElementById('empty-state-greeting').textContent = g;
-})();
-</script>

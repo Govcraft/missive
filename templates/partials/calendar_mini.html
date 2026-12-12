@@ -37,6 +37,9 @@
         <div class="py-0.5">
             <button type="button"
                     hx-get="/api/v1/calendar/events?date={{ day.date.format("%Y-%m-%d") }}"
+                    aria-label="{{ day.date.format("%B %-d, %Y") }}"
+                    aria-pressed="false"
+                    onclick="this.closest('#calendar-mini').querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false'); this.setAttribute('aria-pressed','true')"
                     hx-target="#event-directory"
                     hx-swap="innerHTML"
                     class="relative mx-auto flex size-8 items-center justify-center rounded-full transition-colors

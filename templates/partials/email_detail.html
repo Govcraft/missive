@@ -1,114 +1,43 @@
-<div data-email-detail class="overflow-hidden min-h-full">
-    <button type="button"
-            class="md:hidden flex items-center gap-1 px-4 pt-3 text-sm text-on-surface-muted"
-            onclick="var grid = document.querySelector('.missive-grid'); if (grid) grid.dataset.activePane = 'emails';">
-        <svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
-        </svg>
-        Back to list
-    </button>
-    <div class="px-4 py-5 sm:px-6">
-        <h2 class="text-lg/7 font-semibold text-sky-800 dark:text-sky-200">{{ email.subject }}</h2>
-        {% if !email.keywords.is_empty() %}
-        <div class="flex flex-wrap gap-1.5 mt-2">
-            {% for kw in email.keywords %}
-            <span class="inline-flex items-center rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-accent-surface">{{ kw }}</span>
-            {% endfor %}
-        </div>
-        {% endif %}
-    </div>
-    <div class="flex flex-wrap items-center gap-2 px-4 sm:px-6 pb-2">
-        <span class="isolate inline-flex rounded-md shadow-xs">
-            <button type="button"
-                    title="Reply"
-                    class="relative inline-flex items-center rounded-l-md bg-surface px-4 py-2 text-on-surface-secondary inset-ring-1 inset-ring-border-strong hover:bg-surface-hover focus:z-10 transition-colors"
+<article data-email-detail="{{ email.id }}">
+    <div class="reader-actions" role="group" aria-label="Message actions">
+        <button type="button" class="icon-button back-to-list" aria-label="Back to messages" onclick="showMailPane('emails')">
+            <svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>
+        </button>
+        <button type="button"
+                    title="Reply" aria-label="Reply"
+                    class="icon-button"
                     hx-get="/api/v1/emails/{{ email.id }}/reply"
                     hx-target="#email-detail-pane"
                     hx-swap="innerHTML">
-                <span class="sr-only">Reply</span>
-                <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
+
+                <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3" />
                 </svg>
-            </button>
-            <button type="button"
-                    title="Reply All"
-                    class="relative -ml-px inline-flex items-center bg-surface px-4 py-2 text-on-surface-secondary inset-ring-1 inset-ring-border-strong hover:bg-surface-hover focus:z-10 transition-colors"
+            <span>Reply</span></button>
+        <button type="button"
+                    title="Reply all"
+                    class="icon-button"
                     hx-get="/api/v1/emails/{{ email.id }}/reply-all"
                     hx-target="#email-detail-pane"
                     hx-swap="innerHTML">
-                <span class="sr-only">Reply All</span>
-                <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
+                <span class="sr-only">Reply all</span>
+                <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 15l-4.5-6 4.5-6M15 15l-4.5-6L15 3" />
                     <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 9h7.5a4 4 0 010 8H15" />
                 </svg>
             </button>
-            <button type="button"
+        <button type="button"
                     title="Forward"
-                    class="relative -ml-px inline-flex items-center rounded-r-md bg-surface px-4 py-2 text-on-surface-secondary inset-ring-1 inset-ring-border-strong hover:bg-surface-hover focus:z-10 transition-colors"
+                    class="icon-button"
                     hx-get="/api/v1/emails/{{ email.id }}/forward"
                     hx-target="#email-detail-pane"
                     hx-swap="innerHTML">
                 <span class="sr-only">Forward</span>
-                <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
+                <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M15 15l6-6m0 0l-6-6m6 6H9a6 6 0 000 12h3" />
                 </svg>
             </button>
-        </span>
-
-        <span class="isolate inline-flex rounded-md shadow-xs">
-            <button type="button"
-                    title="Archive"
-                    class="relative inline-flex items-center rounded-l-md bg-surface px-4 py-2 text-on-surface-secondary inset-ring-1 inset-ring-border-strong hover:bg-surface-hover focus:z-10 transition-colors"
-                    hx-post="/api/v1/emails/{{ email.id }}/archive"
-                    hx-include="#active-mailbox-id"
-                    hx-target="#email-detail-pane"
-                    hx-swap="innerHTML"
-                    hx-confirm="Archive this email?">
-                <span class="sr-only">Archive</span>
-                <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="m20.25 7.5-.625 10.632a2.25 2.25 0 0 1-2.247 2.118H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z" />
-                </svg>
-            </button>
-            <button type="button"
-                    title="Report spam"
-                    class="relative -ml-px inline-flex items-center bg-surface px-4 py-2 text-on-surface-secondary inset-ring-1 inset-ring-border-strong hover:bg-surface-hover focus:z-10 transition-colors"
-                    hx-post="/api/v1/emails/{{ email.id }}/spam"
-                    hx-include="#active-mailbox-id"
-                    hx-target="#email-detail-pane"
-                    hx-swap="innerHTML"
-                    hx-confirm="Report as spam?">
-                <span class="sr-only">Report spam</span>
-                <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
-                </svg>
-            </button>
-            <button type="button"
-                    title="Delete"
-                    class="relative -ml-px inline-flex items-center rounded-r-md bg-surface px-4 py-2 text-on-surface-secondary inset-ring-1 inset-ring-border-strong hover:bg-surface-hover focus:z-10 transition-colors"
-                    hx-delete="/api/v1/emails/{{ email.id }}"
-                    hx-include="#active-mailbox-id"
-                    hx-target="#email-detail-pane"
-                    hx-swap="innerHTML"
-                    hx-confirm="Delete this email? Messages in Trash will be permanently deleted.">
-                <span class="sr-only">Delete</span>
-                <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
-                </svg>
-            </button>
-        </span>
-
-        <button type="button"
-                title="Mark as unread"
-                class="relative inline-flex items-center rounded-md bg-surface px-4 py-2 text-on-surface-secondary shadow-xs inset-ring-1 inset-ring-border-strong hover:bg-surface-hover focus:z-10 transition-colors"
-                hx-post="/api/v1/emails/{{ email.id }}/mark-unread"
-                hx-target="#email-detail-pane"
-                hx-swap="innerHTML">
-            <span class="sr-only">Mark as unread</span>
-            <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25m19.5 0v.243a2.25 2.25 0 0 1-1.07 1.916l-7.5 4.615a2.25 2.25 0 0 1-2.36 0L3.32 8.91a2.25 2.25 0 0 1-1.07-1.916V6.75" />
-            </svg>
-        </button>
-
+        <div class="action-spacer"></div>
         <form hx-post="/api/v1/emails/{{ email.id }}/toggle-flag"
               hx-target="this"
               hx-swap="outerHTML"
@@ -134,8 +63,64 @@
             {% endif %}
         </form>
 
+        <button type="button"
+                    title="Archive"
+                    class="icon-button"
+                    hx-post="/api/v1/emails/{{ email.id }}/archive"
+                    hx-include="#active-mailbox-id"
+                    hx-target="#email-detail-pane"
+                    hx-swap="innerHTML"
+                    hx-confirm="Archive this email?">
+                <span class="sr-only">Archive</span>
+                <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="m20.25 7.5-.625 10.632a2.25 2.25 0 0 1-2.247 2.118H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z" />
+                </svg>
+            </button>
+        <button type="button"
+                    title="Delete"
+                    class="icon-button"
+                    hx-delete="/api/v1/emails/{{ email.id }}"
+                    hx-include="#active-mailbox-id"
+                    hx-target="#email-detail-pane"
+                    hx-swap="innerHTML"
+                    hx-confirm="Delete this email? Messages in Trash will be permanently deleted.">
+                <span class="sr-only">Delete</span>
+                <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+                </svg>
+            </button>
+        <button type="button" class="icon-button" aria-label="More actions" title="More actions" popovertarget="message-menu">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22" aria-hidden="true">
+                <circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>
+            </svg>
+        </button>
+        <div id="message-menu" popover>
+            <button type="button"
+                title="Mark as unread"
+                class="icon-button"
+                hx-post="/api/v1/emails/{{ email.id }}/mark-unread"
+                hx-target="#email-detail-pane"
+                hx-swap="innerHTML">
+            <span class="menu-label">Mark as unread</span>
+            <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25m19.5 0v.243a2.25 2.25 0 0 1-1.07 1.916l-7.5 4.615a2.25 2.25 0 0 1-2.36 0L3.32 8.91a2.25 2.25 0 0 1-1.07-1.916V6.75" />
+            </svg>
+        </button>
+            <button type="button"
+                    title="Report spam"
+                    class="icon-button"
+                    hx-post="/api/v1/emails/{{ email.id }}/spam"
+                    hx-include="#active-mailbox-id"
+                    hx-target="#email-detail-pane"
+                    hx-swap="innerHTML"
+                    hx-confirm="Report as spam?">
+                <span class="menu-label">Report spam</span>
+                <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
+                </svg>
+            </button>
         <select name="target_mailbox_id"
-                class="rounded-md bg-surface px-3 py-2 text-sm text-on-surface-secondary shadow-xs inset-ring-1 inset-ring-border-strong hover:bg-surface-hover focus:z-10 transition-colors"
+                aria-label="Move to folder"
                 hx-post="/api/v1/emails/{{ email.id }}/move"
                 hx-trigger="change"
                 hx-include="#active-mailbox-id"
@@ -146,17 +131,30 @@
             <option value="{{ mb.id }}">{{ mb.name }}</option>
             {% endfor %}
         </select>
-    </div>
-    <div class="border-t border-border px-4 py-3 sm:px-6">
-        <div class="space-y-1 text-sm">
-            <div><span class="text-on-surface-faint inline-block w-12">From</span> <span class="text-on-surface">{{ email.from }}</span></div>
-            <div><span class="text-on-surface-faint inline-block w-12">To</span> <span class="text-on-surface-secondary">{{ email.to }}</span></div>
-            {% if !email.cc.is_empty() %}
-            <div><span class="text-on-surface-faint inline-block w-12">Cc</span> <span class="text-on-surface-secondary">{{ email.cc }}</span></div>
-            {% endif %}
-            <div><span class="text-on-surface-faint inline-block w-12">Date</span> <span class="text-on-surface-secondary">{{ email.received_at }}</span></div>
         </div>
-
+    </div>
+    <div class="letter">
+        <h2>{{ email.subject }}</h2>
+        {% if !email.keywords.is_empty() %}
+        <div class="flex flex-wrap gap-1.5 my-2">
+            {% for kw in email.keywords %}<span class="keyword">{{ kw }}</span>{% endfor %}
+        </div>
+        {% endif %}
+        <div class="sender-block">
+            <span class="avatar" data-initials="{{ email.from }}" aria-hidden="true"></span>
+            <div class="sender-info">
+                <strong>{{ email.from }}</strong>
+                <details>
+                    <summary><span class="truncate">To {{ email.to }}</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
+                    <div class="addresses">
+                        <div>From &nbsp; {{ email.from_email }}</div>
+                        <div>To &nbsp; {{ email.to_emails }}</div>
+                        {% if !email.cc.is_empty() %}<div>Cc &nbsp; {{ email.cc_emails }}</div>{% endif %}
+                    </div>
+                </details>
+            </div>
+            <span class="message-time">{{ email.received_at }}</span>
+        </div>
         {% if !email.attachments.is_empty() %}
         <ul role="list" class="mt-4 divide-y divide-border rounded-md border border-border">
             {% for att in email.attachments %}
@@ -179,25 +177,37 @@
             {% endfor %}
         </ul>
         {% endif %}
-    </div>
-    <div class="border-t border-border px-4 py-5 sm:px-6">
+        <div class="message-body">
         {% match email.body_html %}
         {% when Some with (html) %}
+        <!-- Encode the wrapper so HTMX cannot remove the iframe head during a swap. -->
         <iframe
             sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-            srcdoc="<!doctype html><html lang='en'><head><style>
+            srcdoc="&lt;!doctype html&gt;&lt;html lang='en'&gt;&lt;head&gt;&lt;style&gt;
                 html { color-scheme: only light; background: white; color: #19282c; }
                 body { display: flow-root; margin: 0; padding: 16px; font: 16px/1.6 sans-serif; overflow-wrap: anywhere; }
                 img { max-width: 100%; height: auto; }
+                @media (max-width: 640px) {
+                    table, div, img { max-width: 100% !important; min-width: 0 !important; }
+                }
                 pre { white-space: pre-wrap; }
-            </style></head><body>{{ html }}</body></html>"
+            &lt;/style&gt;&lt;/head&gt;&lt;body&gt;{{ html }}&lt;/body&gt;&lt;/html&gt;"
             class="block w-full rounded-lg border-0 bg-white"
             referrerpolicy="no-referrer"
             title="Email content"
             onload="sizeMessage(this)">
         </iframe>
         {% when None %}
-        <pre class="whitespace-pre-wrap text-sm text-on-surface font-sans leading-relaxed">{{ email.body_text }}</pre>
+        <pre>{{ email.body_text }}</pre>
         {% endmatch %}
+        </div>
+        <div class="letter-footer">
+            <button type="button" hx-get="/api/v1/emails/{{ email.id }}/reply" hx-target="#email-detail-pane">
+                <svg class="icon" aria-hidden="true"><use href="#i-reply"/></svg>Reply
+            </button>
+            <button type="button" hx-get="/api/v1/emails/{{ email.id }}/forward" hx-target="#email-detail-pane">
+                <svg class="icon" aria-hidden="true"><use href="#i-forward"/></svg>Forward
+            </button>
+        </div>
     </div>
-</div>
+</article>

@@ -23,7 +23,7 @@
                    hx-swap="innerHTML"
                    class="contact-row flex items-center gap-x-4 rounded-md px-4 py-4 hover:bg-surface-hover transition-colors cursor-pointer"
                    onclick="document.querySelectorAll('.contact-row').forEach(el => el.classList.remove('active', 'bg-surface-selected')); this.classList.add('active', 'bg-surface-selected'); var grid = document.querySelector('.contacts-grid'); if (grid && window.innerWidth < 768) grid.dataset.activePane = 'detail';">
-                    <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-raised text-sm font-medium text-on-surface-secondary">
+                    <div class="avatar" data-initials="{{ contact.full_name }}" aria-hidden="true">
                         {{ contact.initials() }}
                     </div>
                     <div class="min-w-0 flex-1">

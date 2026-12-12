@@ -5,12 +5,12 @@
 {% block content %}
 {% include "partials/app_nav.html" %}
 
-<div class="flex flex-col h-screen sidebar-content-offset">
+<div class="app-workspace">
 
     <main class="calendar-grid" data-active-pane="calendar">
         <!-- Calendar list pane -->
         <div id="calendar-list-pane" class="border-r border-border overflow-hidden flex flex-col bg-surface-dim">
-            <div class="px-4 py-4 sm:px-6">
+            <div class="directory-heading"><h1>Calendar</h1>
                 <button type="button"
                     hx-get="/api/v1/calendar/events/new"
                     hx-target="#event-detail-pane"
@@ -19,7 +19,7 @@
                     <svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                     </svg>
-                    New Event
+                    New event
                 </button>
             </div>
             <!-- Mini calendar -->
@@ -31,8 +31,6 @@
             </div>
             <!-- Event list -->
             <div id="event-directory" class="flex-1 overflow-y-auto px-2"
-                 hx-get="/api/v1/calendar/events"
-                 hx-trigger="load, calendarUpdated from:body"
                  hx-swap="innerHTML">
                 <div class="p-4 text-sm text-on-surface-faint">Loading events...</div>
             </div>
@@ -46,11 +44,10 @@
 
 <script>
 document.body.addEventListener('htmx:afterSwap', function(event) {
-    if (event.detail.target.id === 'event-detail-pane' && window.innerWidth < 768) {
+    if (event.detail.target.id === 'event-detail-pane') {
         var grid = document.querySelector('.calendar-grid');
-        if (grid && event.detail.target.children.length > 0) {
-            grid.dataset.activePane = 'detail';
-        }
+        event.detail.target.scrollTop = 0;
+        grid.dataset.activePane = event.detail.target.querySelector('h2, form') ? 'detail' : 'calendar';
     }
 });
 </script>

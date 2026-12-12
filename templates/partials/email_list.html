@@ -10,49 +10,46 @@
 </div>
 {% endif %}
 {% else %}
-<div class="flex items-center gap-2 px-4 py-1 border-b border-border bg-surface-raised">
-    <input type="checkbox" id="select-all-checkbox"
-           class="h-4 w-4 rounded border-border-strong text-primary focus:ring-ring cursor-pointer"
-           onchange="document.querySelectorAll('.bulk-checkbox').forEach(function(cb) { cb.checked = this.checked; }.bind(this)); document.body.dispatchEvent(new Event('bulkSelectionChanged'));" />
-    <label for="select-all-checkbox" class="text-xs text-on-surface-muted cursor-pointer">Select all</label>
+<div class="selection-line">
+    <label><input type="checkbox" class="select-all"
+           onchange="document.querySelectorAll('.bulk-checkbox').forEach(cb => cb.checked = this.checked); document.body.dispatchEvent(new Event('bulkSelectionChanged'));"> Select all</label>
     {% if let Some(total) = total_count %}
-    <span class="ml-auto text-xs text-on-surface-faint">{{ total }} {% if *total == 1 %}email{% else %}emails{% endif %}</span>
+    <span>{{ total }} {% if *total == 1 %}message{% else %}messages{% endif %}</span>
     {% endif %}
 </div>
-<ul role="list">
+<ul role="list" class="messages">
 {% for email in emails %}
-    <li id="email-row-{{ email.id }}" class="email-row flex items-start min-w-0 overflow-hidden hover:bg-surface-hover transition-colors{% if email.is_unread %} bg-surface-hover/50{% else %} bg-surface{% endif %}">
-        <div class="flex items-center shrink-0 pl-2 pt-3 sm:pl-4 sm:pt-4">
-            <input type="checkbox" class="bulk-checkbox h-4 w-4 rounded border-border-strong text-primary focus:ring-ring cursor-pointer"
+    <li id="email-row-{{ email.id }}" class="email-row{% if email.is_unread %} unread{% endif %}">
+        <label class="selection-avatar" title="Select message">
+            <span class="avatar" aria-hidden="true" data-initials="{{ email.from }}"></span>
+            <input type="checkbox" class="bulk-checkbox" aria-label="Select {{ email.subject }}"
                    value="{{ email.id }}"
-                   onchange="document.body.dispatchEvent(new Event('bulkSelectionChanged'));" />
-        </div>
+                   onchange="document.body.dispatchEvent(new Event('bulkSelectionChanged'));">
+        </label>
         <a href="#"
            hx-get="/api/v1/emails/{{ email.id }}"
            hx-target="#email-detail-pane"
            hx-sync="#email-detail-pane:replace"
            hx-swap="innerHTML"
-           class="flex-1 min-w-0 block px-4 py-4 cursor-pointer"
-           onclick="document.querySelectorAll('.email-row').forEach(el => el.classList.remove('bg-surface-selected')); this.closest('.email-row').classList.add('bg-surface-selected');">
-            <div class="flex items-baseline justify-between mb-1 min-w-0">
-                <span class="text-sm truncate min-w-0{% if email.is_unread %} font-semibold text-on-surface{% else %} font-medium text-on-surface-secondary{% endif %}">
-                    {{ email.from }}
-                </span>
-                <span class="hidden shrink-0 items-center gap-1 ml-2 whitespace-nowrap sm:flex">
+           onclick="document.querySelector('.email-row.bg-surface-selected')?.classList.remove('bg-surface-selected'); this.closest('.email-row').classList.add('bg-surface-selected');">
+            <div class="message-line">
+                <span class="sender truncate">{{ email.from }}</span>
+                {% if email.is_unread %}<span class="unread-dot" aria-label="Unread" role="img"></span>{% endif %}
+                <span class="message-time">
                     {% if email.is_flagged %}
                     <svg class="w-3.5 h-3.5 text-accent" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.006 5.404.434c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.434 2.082-5.005Z" />
                     </svg>
                     {% endif %}
                     {% if email.has_attachment %}
-                    <svg class="w-3.5 h-3.5 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
                     </svg>
                     {% endif %}
-                    <span class="text-xs text-on-surface-faint">{{ email.received_at }}</span>
+                    <span>{{ email.received_at }}</span>
                 </span>
             </div>
-            <div class="text-sm truncate{% if email.is_unread %} font-medium text-on-surface{% else %} text-on-surface-muted{% endif %}">
+            <div class="subject truncate">
                 {{ email.subject }}
             </div>
             {% if !email.keywords.is_empty() %}
@@ -62,7 +59,7 @@
                 {% endfor %}
             </div>
             {% endif %}
-            <div class="text-xs text-on-surface-faint line-clamp-2 mt-0.5">
+            <div class="preview truncate">
                 {{ email.preview }}
             </div>
         </a>

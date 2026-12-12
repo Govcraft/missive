@@ -2,60 +2,35 @@
 <html lang="en" class="h-full bg-surface">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <script>
-    document.documentElement.classList.toggle("dark",
-      localStorage.theme === "dark" ||
-      (!("theme" in localStorage) &&
-       window.matchMedia("(prefers-color-scheme: dark)").matches));
-
-    function toggleTheme() {
-        if (!('theme' in localStorage)) {
-            localStorage.theme = 'light';
-        } else if (localStorage.theme === 'light') {
-            localStorage.theme = 'dark';
-        } else {
-            localStorage.removeItem('theme');
-        }
+    const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme(choice) {
+        if (choice === 'system') localStorage.removeItem('theme');
+        else localStorage.theme = choice;
         document.documentElement.classList.toggle('dark',
-            localStorage.theme === 'dark' ||
-            (!('theme' in localStorage) &&
-             window.matchMedia('(prefers-color-scheme: dark)').matches));
-        updateThemeLabel();
+            choice === 'dark' || (choice === 'system' && systemTheme.matches));
+        const menu = document.getElementById('theme-choice');
+        if (menu) menu.value = choice;
     }
+    function syncTheme() { applyTheme(localStorage.theme || 'system'); }
+    syncTheme();
+    systemTheme.addEventListener('change', syncTheme);
+    document.addEventListener('DOMContentLoaded', syncTheme);
 
-    function updateThemeLabel() {
-        var label = document.getElementById('theme-label');
-        if (!label) return;
-        if (!('theme' in localStorage)) {
-            label.textContent = 'Theme: System';
-        } else if (localStorage.theme === 'light') {
-            label.textContent = 'Theme: Light';
-        } else {
-            label.textContent = 'Theme: Dark';
+    function fillAvatars(root) {
+        for (const avatar of root.querySelectorAll('[data-initials]')) {
+            const name = avatar.dataset.initials.split('@')[0].trim();
+            const parts = name.split(/[.\s_-]+/);
+            const initial = (word) => Array.from(word)[0] || '';
+            const initials = initial(parts[0]) + (parts.length > 1 ? initial(parts.at(-1)) : '');
+            avatar.textContent = initials.toUpperCase() || '?';
+            avatar.dataset.tone = Array.from(name).reduce((sum, c) => sum + c.codePointAt(0), 0) % 6;
+            avatar.removeAttribute('data-initials');
         }
     }
-
-    document.addEventListener('DOMContentLoaded', updateThemeLabel);
-
-    function toggleSidebar() {
-        var sidebar = document.getElementById('desktop-sidebar');
-        var content = document.querySelector('.sidebar-content-offset');
-        if (sidebar) {
-            sidebar.classList.toggle('sidebar-expanded');
-            if (content) content.classList.toggle('sidebar-expanded');
-            localStorage.setItem('sidebar-expanded', sidebar.classList.contains('sidebar-expanded'));
-        }
-    }
-
-    (function() {
-        if (localStorage.getItem('sidebar-expanded') === 'true') {
-            var sidebar = document.getElementById('desktop-sidebar');
-            var content = document.querySelector('.sidebar-content-offset');
-            if (sidebar) sidebar.classList.add('sidebar-expanded');
-            if (content) content.classList.add('sidebar-expanded');
-        }
-    })();
+    document.addEventListener('DOMContentLoaded', () => fillAvatars(document));
+    document.addEventListener('htmx:load', e => fillAvatars(e.detail.elt));
 
     function toggleNotifications() {
         if (!('Notification' in window)) return;
@@ -66,7 +41,8 @@
 
     function updateNotificationLabel() {
         var labels = document.querySelectorAll('.notification-label');
-        if (!labels.length || !('Notification' in window)) return;
+        if (!labels.length) return;
+        if (!('Notification' in window)) { labels.forEach(el => el.parentElement.hidden = true); return; }
         var text = 'Notifications: ';
         if (Notification.permission === 'granted') text += 'On';
         else if (Notification.permission === 'denied') text += 'Blocked';
@@ -77,11 +53,9 @@
     document.addEventListener('DOMContentLoaded', updateNotificationLabel);
     </script>
     <title>{% block title %}Missive{% endblock %}</title>
-    <script src="https://unpkg.com/htmx.org@2.0.4"></script>
-    <script src="https://unpkg.com/htmx-ext-sse@2.2.2/sse.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@tailwindplus/elements@1" type="module"></script>
-    <link rel="preconnect" href="https://rsms.me">
-    <link rel="stylesheet" href="https://rsms.me/inter/inter.css">
+    <script src="/static/vendor/htmx.js"></script>
+    <script src="/static/vendor/sse.js"></script>
+    <link rel="preload" href="/static/vendor/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="icon" href="/static/images/missive.svg" type="image/svg+xml">
     <link rel="manifest" href="/static/manifest.json">
     <meta name="theme-color" content="#10232c">
@@ -119,16 +93,8 @@ function sizeMessage(frame) {
 document.body.addEventListener('emailRead', function() {
     var row = document.querySelector('.email-row.bg-surface-selected');
     if (row) {
-        row.classList.remove('bg-surface');
-        row.classList.add('bg-surface-hover/50');
-        row.querySelectorAll('.font-semibold').forEach(function(el) {
-            el.classList.remove('font-semibold', 'text-on-surface');
-            el.classList.add('text-on-surface-muted');
-        });
-        row.querySelectorAll('.font-medium').forEach(function(el) {
-            el.classList.remove('font-medium', 'text-on-surface');
-            el.classList.add('text-on-surface-muted');
-        });
+        row.classList.remove('unread');
+        row.querySelector('.unread-dot')?.remove();
     }
 });
 document.body.addEventListener('htmx:afterSwap', function(event) {
@@ -145,8 +111,12 @@ document.addEventListener('keydown', function(e) {
     var dialog = document.getElementById('shortcuts-dialog');
     var detailPane = document.getElementById('email-detail-pane');
 
+    if (dialog?.open || document.querySelector('#account-menu:popover-open')) return;
+    if (document.querySelector('#message-menu:popover-open')) return;
+    if (e.defaultPrevented || e.isComposing) return;
+
     // Compose mode: Ctrl+Enter to send, Escape to cancel
-    if (composeForm) {
+    if (composeForm && composeForm.getClientRects().length) {
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
             var sendBtn = composeForm.querySelector('button[type="submit"]');
@@ -155,15 +125,16 @@ document.addEventListener('keydown', function(e) {
         }
         if (e.key === 'Escape') {
             e.preventDefault();
+            if (composeForm.dataset.edited && !confirm('Discard this unsaved message?')) return;
             var cancelBtn = composeForm.querySelector('button[hx-get="/api/v1/compose/cancel"]');
             if (cancelBtn) { cancelBtn.click(); return; }
-            if (detailPane) detailPane.replaceChildren();
+            if (detailPane) closeMessage();
             return;
         }
     }
 
     // Don't intercept typing in inputs (after compose-specific handling)
-    if (isInput) return;
+    if (isInput || e.metaKey || e.ctrlKey || e.altKey) return;
 
     var key = e.key;
 
@@ -183,7 +154,7 @@ document.addEventListener('keydown', function(e) {
     // Escape — close modal or clear detail pane
     if (key === 'Escape') {
         if (dialog && dialog.open) return; // browser handles closing the dialog
-        if (detailPane) detailPane.replaceChildren();
+        if (detailPane && !composeForm) closeMessage();
         return;
     }
 
@@ -191,7 +162,7 @@ document.addEventListener('keydown', function(e) {
     if (key === '/') {
         e.preventDefault();
         var search = document.getElementById('search-input');
-        if (search) search.focus();
+        if (search) { showMailPane('emails'); search.focus(); }
         return;
     }
 
@@ -230,12 +201,12 @@ document.addEventListener('keydown', function(e) {
                 target = key === 'j' ? rows[0] : rows[rows.length - 1];
             }
         }
-        if (target) { var link = target.querySelector('a'); if (link) link.click(); }
+        if (target) { var link = target.querySelector('a'); if (link) { link.click(); target.scrollIntoView({block:'nearest'}); } }
         return;
     }
 
     // Action shortcuts — only when viewing an email (not composing)
-    if (!detailPane) return;
+    if (!detailPane?.getClientRects().length) return;
     var hasActions = detailPane.querySelector('[title="Reply"], [title="Reply all"], [title="Forward"]');
     if (!hasActions) return;
 
@@ -269,6 +240,11 @@ document.addEventListener('keydown', function(e) {
 // Bulk selection management
 document.body.addEventListener('bulkSelectionChanged', function() {
     var checked = document.querySelectorAll('.bulk-checkbox:checked');
+    const selectAll = document.querySelector('.select-all');
+    if (selectAll) {
+        selectAll.checked = checked.length > 0 && checked.length === document.querySelectorAll('.bulk-checkbox').length;
+        selectAll.indeterminate = checked.length > 0 && !selectAll.checked;
+    }
     var bar = document.getElementById('bulk-actions-bar');
     var countEl = document.getElementById('bulk-count');
     var idsInput = document.getElementById('bulk-email-ids');

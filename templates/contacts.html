@@ -5,12 +5,12 @@
 {% block content %}
 {% include "partials/app_nav.html" %}
 
-<div class="flex flex-col h-screen sidebar-content-offset">
+<div class="app-workspace">
 
     <main class="contacts-grid" data-active-pane="list">
         <!-- Contact list pane -->
         <div id="contact-list-pane" class="border-r border-border overflow-hidden flex flex-col bg-surface-dim">
-            <div class="px-4 py-4 sm:px-6">
+            <div class="directory-heading"><h1>Contacts</h1>
                 <button type="button"
                     hx-get="/api/v1/contacts/new"
                     hx-target="#contact-detail-pane"
@@ -19,7 +19,7 @@
                     <svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                     </svg>
-                    New Contact
+                    New contact
                 </button>
             </div>
             <div class="px-4 pb-3">
@@ -48,11 +48,10 @@
 
 <script>
 document.body.addEventListener('htmx:afterSwap', function(event) {
-    if (event.detail.target.id === 'contact-detail-pane' && window.innerWidth < 768) {
+    if (event.detail.target.id === 'contact-detail-pane') {
         var grid = document.querySelector('.contacts-grid');
-        if (grid && event.detail.target.children.length > 0) {
-            grid.dataset.activePane = 'detail';
-        }
+        event.detail.target.scrollTop = 0;
+        grid.dataset.activePane = event.detail.target.querySelector('h2, form') ? 'detail' : 'list';
     }
 });
 </script>

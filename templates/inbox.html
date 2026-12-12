@@ -5,70 +5,45 @@
 {% block content %}
 {% include "partials/app_nav.html" %}
 
-<div class="flex flex-col h-screen sidebar-content-offset">
-
-    <input type="hidden" name="mailbox_id" id="active-mailbox-id" value="" />
-
-    <main class="missive-grid" data-active-pane="mailboxes" hx-ext="sse" sse-connect="/api/v1/events">
-        <!-- Mailbox sidebar -->
-        <div id="mailbox-pane" class="border-r border-border bg-surface-dim overflow-hidden overflow-y-auto flex flex-col">
-            <div class="flex items-end px-4 sm:px-6 shrink-0" style="height: 68px;">
-                <h2 class="text-xs/6 font-semibold text-on-surface-muted uppercase tracking-wide pb-2">Mailboxes</h2>
-            </div>
-            <div class="flex-1 overflow-y-auto"
+<div class="app-workspace">
+    <input type="hidden" name="mailbox_id" id="active-mailbox-id" value="">
+    <main class="missive-grid" data-active-pane="emails" hx-ext="sse" sse-connect="/api/v1/events">
+        <aside id="mailbox-pane" aria-label="Mailboxes">
+            <button type="button" class="pane-back" onclick="showMailPane('emails')">
+                <svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Back to messages
+            </button>
+            {% include "partials/compose_button.html" %}
+            <h2 class="eyebrow">Mailboxes</h2>
+            <div id="mailbox-list"
                  hx-get="/api/v1/mailboxes"
                  hx-include="#active-mailbox-id"
                  hx-disinherit="hx-include"
                  hx-trigger="load, mailboxesUpdated from:body, sse:mailboxesUpdated"
                  hx-swap="innerHTML">
-                <div class="p-4 text-sm text-on-surface-faint">Loading mailboxes...</div>
+                <div class="p-4 text-sm text-on-surface-muted">Loading mailboxes…</div>
             </div>
-        </div>
-
-        <!-- Email list pane -->
-        <div id="email-list-wrapper" class="border-r border-border overflow-hidden bg-surface min-w-0 flex flex-col">
-            <div class="px-4 py-4 sm:px-6 shrink-0 space-y-3">
-                <button type="button"
-                    hx-get="/api/v1/compose"
-                    hx-target="#email-detail-pane"
-                    hx-swap="innerHTML"
-                    class="flex w-full items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-on-primary shadow-xs hover:bg-primary-hover transition-colors">
-                    <svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                    </svg>
-                    Compose
+        </aside>
+        <section id="email-list-wrapper" aria-label="Messages">
+            <div class="list-heading">
+                <h1 id="folder-heading">Inbox</h1>
+                <button type="button" class="choose-folder" aria-label="Choose mailbox" onclick="showMailPane('mailboxes')">
+                    <span id="compact-folder-heading">Inbox</span>
+                    <svg class="icon" aria-hidden="true"><use href="#i-down"/></svg>
                 </button>
-                <div class="grid grid-cols-1">
-                    <input type="search" name="search" id="search-input" placeholder="Search mail..."
-                           hx-get="/api/v1/emails"
-                           hx-trigger="input changed delay:300ms, search"
-                           hx-target="#email-list-pane"
-                           hx-swap="innerHTML"
-                           hx-include="#active-mailbox-id"
-                           class="col-start-1 row-start-1 block w-full rounded-md bg-surface py-1.5 pr-3 pl-10 text-base text-on-surface outline-1 -outline-offset-1 outline-border-strong placeholder:text-on-surface-faint focus:outline-2 focus:-outline-offset-2 focus:outline-ring sm:text-sm/6" />
-                    <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"
-                         class="pointer-events-none col-start-1 row-start-1 ml-3 size-5 self-center text-on-surface-faint">
-                        <path d="M9 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM2 9a7 7 0 1 1 12.452 4.391l3.328 3.329a.75.75 0 1 1-1.06 1.06l-3.329-3.328A7 7 0 0 1 2 9Z" clip-rule="evenodd" fill-rule="evenodd" />
-                    </svg>
-                </div>
+                {% include "partials/compose_button.html" %}
             </div>
-            <div id="email-list-pane" class="flex-1 overflow-y-auto min-w-0">
-            <button type="button"
-                    class="md:hidden flex items-center gap-1 px-4 py-2 text-sm text-on-surface-muted"
-                    onclick="document.querySelector('.missive-grid').dataset.activePane = 'mailboxes'">
-                <svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
-                </svg>
-                Mailboxes
-            </button>
-            <div class="flex items-center justify-center h-full text-sm text-on-surface-faint">
-                Select a mailbox
-            </div>
-            </div>
-        </div>
+            <label class="search-field">
+                <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+                <input type="search" name="search" id="search-input" placeholder="Search mail" aria-label="Search this mailbox"
+                       hx-get="/api/v1/emails" hx-trigger="input changed delay:300ms, search"
+                       hx-target="#email-list-pane" hx-swap="innerHTML" hx-sync="#email-list-pane:replace" hx-include="#active-mailbox-id">
+                <kbd>/</kbd>
+            </label>
+            <div id="email-list-pane" class="flex-1 overflow-y-auto min-w-0"></div>
+        </section>
 
         <!-- SSE-driven email list refresh (only when a mailbox is selected) -->
-        <div hx-get="/api/v1/emails" hx-include="#active-mailbox-id"
+        <div hx-get="/api/v1/emails" hx-include="#active-mailbox-id, #search-input" hx-sync="#email-list-pane:drop"
              hx-trigger="sse:emailsUpdated[document.getElementById('active-mailbox-id').value !== ''] delay:500ms"
              hx-target="#email-list-pane" hx-swap="innerHTML"
              style="display:none">
@@ -78,21 +53,111 @@
         <div id="email-notification-listener" sse-swap="emailReceived" hx-swap="none" style="display:none"></div>
 
         <!-- Email detail pane -->
-        <div id="email-detail-pane" class="bg-neutral-50 dark:bg-neutral-800 overflow-y-auto">
+        <div id="email-detail-pane" class="overflow-y-auto" aria-label="Message reader">
             {% include "partials/empty_state.html" %}
         </div>
     </main>
 
+    <template id="reader-placeholder">{% include "partials/empty_state.html" %}</template>
     {% include "partials/bulk_actions_bar.html" %}
 </div>
 
 <script>
-document.body.addEventListener('htmx:afterSwap', function(event) {
-    if (event.detail.target.id === 'email-detail-pane' && window.innerWidth < 768) {
-        var grid = document.querySelector('.missive-grid');
-        if (grid && event.detail.target.children.length > 0) {
-            grid.dataset.activePane = 'detail';
+const mailGrid = document.querySelector('.missive-grid');
+const reader = document.getElementById('email-detail-pane');
+const messageList = document.getElementById('email-list-pane');
+let previousListScroll = 0;
+
+// A composer hidden behind the phone inbox is still a live draft.
+document.body.addEventListener('htmx:beforeRequest', event => {
+    const form = document.getElementById('compose-form');
+    if (!form || event.detail.target !== reader || form.contains(event.target)) return;
+    if (event.target.matches('.compose-button')) {
+        event.preventDefault();
+        showMailPane('detail');
+    } else if (form.dataset.edited && !confirm('Discard this unsaved message?')) {
+        event.preventDefault();
+    }
+});
+for (const type of ['input', 'trix-change', 'trix-attachment-add']) {
+    document.addEventListener(type, event => {
+        const form = event.target.closest('#compose-form');
+        if (form) form.dataset.edited = 'true';
+    });
+}
+window.addEventListener('beforeunload', event => {
+    if (document.querySelector('#compose-form[data-edited]')) {
+        event.preventDefault();
+        event.returnValue = true;
+    }
+});
+// Use a single history entry for the phone's secondary pane. The browser
+// stores only the pane name. Message bodies and drafts stay in the DOM.
+function showMailPane(pane, fromHistory = false) {
+    if (!fromHistory && innerWidth < 768 && mailGrid.dataset.activePane !== pane) {
+        if (pane === 'emails') {
+            if (history.state?.mailPane) history.back();
+        } else if (history.state?.mailPane) {
+            history.replaceState({ mailPane: pane }, '');
+        } else {
+            history.pushState({ mailPane: pane }, '');
         }
+    }
+    if (mailGrid.dataset.activePane === 'emails') previousListScroll = messageList.scrollTop;
+    mailGrid.dataset.activePane = pane;
+    if (pane === 'emails') messageList.scrollTop = previousListScroll;
+    if (pane === 'emails' && document.activeElement === document.getElementById('search-input')) {
+        document.activeElement.blur();
+    }
+}
+window.addEventListener('popstate', event => {
+    const pane = event.state?.mailPane;
+    const canRead = reader.querySelector('[data-email-detail], #compose-form');
+    showMailPane(pane === 'mailboxes' || (pane === 'detail' && canRead) ? pane : 'emails', true);
+});
+function closeMessage() {
+    reader.replaceChildren(document.getElementById('reader-placeholder').content.cloneNode(true));
+    document.querySelector('.email-row.bg-surface-selected')?.classList.remove('bg-surface-selected');
+    showMailPane('emails');
+}
+function selectMailbox(link) {
+    const active = document.getElementById('active-mailbox-id');
+    if (active.value !== link.dataset.id) {
+        if (reader.querySelector('[data-email-detail]')) closeMessage();
+        messageList.replaceChildren();
+        previousListScroll = 0;
+        document.body.dispatchEvent(new Event('bulkSelectionChanged'));
+    }
+    document.querySelector('.mailbox-item[aria-current]')?.removeAttribute('aria-current');
+    link.setAttribute('aria-current', 'page');
+    active.value = link.dataset.id;
+    document.getElementById('search-input').value = '';
+    showMailPane('emails');
+}
+document.body.addEventListener('htmx:afterSwap', event => {
+    const target = event.detail.target;
+    if (target.id === 'mailbox-list') {
+        const active = document.querySelector('.mailbox-item[aria-current]');
+        if (active) document.getElementById('active-mailbox-id').value = active.dataset.id;
+    }
+    if (target.id === 'mailbox-list' || target === messageList) {
+        const name = document.querySelector('.mailbox-item[aria-current] .folder-name')?.textContent;
+        if (name) {
+            document.getElementById('folder-heading').textContent = name;
+            document.getElementById('compact-folder-heading').textContent = name;
+        }
+    }
+    if (target === messageList) {
+        const id = reader.querySelector('[data-email-detail]')?.dataset.emailDetail;
+        if (id) document.getElementById('email-row-' + id)?.classList.add('bg-surface-selected');
+    }
+    if (target === reader) {
+        reader.scrollTop = 0;
+        document.querySelectorAll('.compose-button').forEach(button => {
+            button.querySelector('span').textContent = reader.querySelector('#compose-form') ? 'Resume' : 'Compose';
+        });
+        if (reader.querySelector('[data-email-detail], #compose-form')) showMailPane('detail');
+        else closeMessage();
     }
 });
 
