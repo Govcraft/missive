@@ -21,6 +21,6 @@
     "tailwindcss": "^4.2.1"
   },
   "dependencies": {
-    "trix": "^2.1.16"
+    "trix": "^2.1.21"
   }
 }

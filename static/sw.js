@@ -1,4 +1,4 @@
-var CACHE_NAME = 'missive-v2';
+var CACHE_NAME = 'missive-v3';
 var OFFLINE_URL = '/static/offline.html';
 
 var PRECACHE_URLS = [
