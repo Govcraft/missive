@@ -390,7 +390,9 @@ pnpm run dev:css
 ### Running Tests
 
 ```bash
-cargo nextest run                        # All tests
+pnpm exec playwright install chromium    # Once per browser version
+pnpm test                                # Browser tests with mock responses
+cargo nextest run                        # Rust tests excluding live accounts
 cargo nextest run jmap::tests            # Module-specific tests
 cargo nextest run parse_recipient_emails # Tests matching a name
 ```
