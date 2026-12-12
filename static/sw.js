@@ -1,4 +1,4 @@
-var CACHE_NAME = 'missive-v3';
+var CACHE_NAME = 'missive-v4';
 var OFFLINE_URL = '/static/offline.html';
 
 var PRECACHE_URLS = [
@@ -7,6 +7,7 @@ var PRECACHE_URLS = [
   '/static/js/trix.js',
   '/static/js/compose.js',
   '/static/favicon.ico',
+  '/static/images/missive.svg',
   '/static/images/icon-192x192.png',
   '/static/images/icon-512x512.png',
   OFFLINE_URL

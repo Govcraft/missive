@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Missive">
+  <rect width="64" height="64" rx="16" fill="#08786f"/>
+  <path d="M10 16 26 30v14l-16 6Z" fill="#8de2ce"/>
+  <path d="M54 16 38 30v14l16 6Z" fill="#42beab"/>
+  <path d="m10 16 22 19 22-19-22 34z" fill="#024d4b"/>
+  <path d="m10 16 22 14 22-14-22 25z" fill="#fff"/>
+</svg>

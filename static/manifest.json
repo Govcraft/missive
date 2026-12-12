@@ -4,8 +4,8 @@
   "description": "Self-hosted web email client",
   "start_url": "/inbox",
   "display": "standalone",
-  "theme_color": "#082f49",
-  "background_color": "#082f49",
+  "theme_color": "#10232c",
+  "background_color": "#10232c",
   "icons": [
     {
       "src": "/static/images/icon-192x192.png",
