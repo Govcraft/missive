@@ -16,7 +16,14 @@ The default **Unread only** view keeps standard mailboxes and your current folde
 
 ## Work through a long list
 
-Press `/` to search the current mailbox. **Select all** and the message count stay below search as you scroll. **Select all** checks the messages currently loaded in the list. Check the selected count before acting, especially if the folder has more pages.
+Press `/` to search the current mailbox. The selection controls and message count stay below search as you scroll.
+
+| Choose | What gets selected |
+| --- | --- |
+| **Select all** | Every message already loaded in the list |
+| **Select unread** | Every unread message in the current folder or search results, including messages on pages you haven't loaded |
+
+**Select unread** replaces your selection. The toolbar shows the total selected and how many have yet to load. For example, **7 selected · 3 not loaded** means the action applies to all seven. Scroll to review the checked messages and uncheck any you want to keep out of the action. Changing folders or editing the search clears the selection.
 
 Use the bar below the list to mark messages read or unread, star them, archive them, move messages to Spam or delete them. **Deleting from Trash is permanent.** Choose **Clear selection** to start over. To move one message to a specific folder, open the message and use its menu.
 
