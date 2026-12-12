@@ -33,7 +33,8 @@ if [[ -e "$out" ]]; then
     echo "Already packaged at $out" >&2
     exit 1
 fi
-export CARGO_TARGET_DIR="$root/target"
+# Cargo verifies the extracted sources separately from the working checkout.
+export CARGO_TARGET_DIR="$root/target/package-verify"
 pnpm install --frozen-lockfile
 pnpm run build
 cargo package --locked
