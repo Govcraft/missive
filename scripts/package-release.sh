@@ -23,7 +23,7 @@ mkdir "$work/source" "$work/artifacts"
 git archive "$revision" | tar -xf - -C "$work/source"
 \cd "$work/source"
 version=$(node -p "require('./package.json').version")
-if [[ $(cargo pkgid --locked) != *"#$version" ]]; then
+if [[ $(cargo pkgid --locked) != *"#missive@$version" ]]; then
     echo "Cargo and package.json versions differ." >&2
     exit 1
 fi
