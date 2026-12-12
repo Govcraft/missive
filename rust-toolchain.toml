@@ -1,0 +1,6 @@
+[toolchain]
+# curve25519-dalek 4.1.3 enables its affected AVX-512 backend on nightly.
+# Keep stable until acton-service's dependency chain resolves RUSTSEC-2026-0620.
+channel = "stable"
+profile = "minimal"
+components = ["rustfmt", "clippy"]
