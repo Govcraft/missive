@@ -397,3 +397,140 @@ async fn mark_read_honors_the_servers_set_limit_without_replaying_ids() -> TestR
     assert!(calls.try_recv().is_err());
     Ok(())
 }
+
+pub(crate) fn folders() -> Value {
+    json!([["Mailbox/get",{"state":"s","list":[
+        {"id":"i","name":"Inbox","role":"inbox"},
+        {"id":"j","name":"Spam","role":"junk"},
+        {"id":"t","name":"Deleted","role":"trash"},
+        {"id":"a","name":"Archive","role":"archive"},
+        {"id":"custom","name":"Trash"}
+    ],"notFound":[]},"s0"]])
+}
+
+#[tokio::test]
+async fn cleanup_preview_pages_the_entire_mailbox_with_no_keyword_or_text_filter() -> TestResult {
+    for (source, role) in [("j", "junk"), ("t", "trash")] {
+        let (client, mut calls) = mock_server(vec![
+            folders(),
+            query_page(0, "s", &["read"], Some(2)),
+            query_page(1, "s", &["unread"], Some(2)),
+        ])
+        .await?;
+        let preview = preview_cleanup(&client, &MailboxId::from(source)).await?;
+        assert_eq!(
+            serde_json::to_value(preview)?,
+            json!({"role":role,"ids":["read","unread"]})
+        );
+        assert_eq!(calls.try_recv()?[0], "Mailbox/get");
+        for position in [0, 1] {
+            let call = calls.try_recv()?;
+            assert_eq!(call[0], "Email/query");
+            assert_eq!(call[1]["filter"], json!({"inMailbox":source}));
+            assert_eq!(call[1]["position"], position);
+        }
+        assert!(calls.try_recv().is_err());
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn cleanup_rejects_wrong_roles_and_ambiguous_trash_before_touching_mail() -> TestResult {
+    let mut ambiguous = folders();
+    ambiguous[0][1]["list"][2]["id"] = json!("j");
+    let mut duplicate = folders();
+    duplicate[0][1]["list"][4]["role"] = json!("trash");
+    let mut missing = folders();
+    missing[0][1]["list"][2]["role"] = json!("sent");
+    for (response, source, expected) in [
+        (folders(), "custom", CleanupRole::Trash),
+        (folders(), "i", CleanupRole::Junk),
+        (folders(), "j", CleanupRole::Trash),
+        (folders(), "t", CleanupRole::Junk),
+        (ambiguous, "j", CleanupRole::Junk),
+        (duplicate, "t", CleanupRole::Trash),
+        (missing, "j", CleanupRole::Junk),
+    ] {
+        let (client, mut calls) = mock_server(vec![response]).await?;
+        let result = empty_mailbox(
+            &client,
+            &[EmailId::from("one")],
+            &MailboxId::from(source),
+            expected,
+        )
+        .await;
+        assert!(result.is_err());
+        assert_eq!(calls.try_recv()?[0], "Mailbox/get");
+        assert!(calls.try_recv().is_err());
+    }
+    let (client, mut calls) = mock_server(vec![folders()]).await?;
+    assert!(
+        preview_cleanup(&client, &MailboxId::from("custom"))
+            .await
+            .is_err()
+    );
+    assert_eq!(calls.try_recv()?[0], "Mailbox/get");
+    assert!(calls.try_recv().is_err());
+    Ok(())
+}
+
+#[tokio::test]
+async fn cleanup_rechecks_membership_and_never_reselects_new_arrivals() -> TestResult {
+    for (source, role, reply) in [
+        (
+            "j",
+            CleanupRole::Junk,
+            json!([["Email/set",{"updated":{"confirmed":null}},"s0"]]),
+        ),
+        (
+            "t",
+            CleanupRole::Trash,
+            json!([["Email/set",{"destroyed":["confirmed"]},"s0"]]),
+        ),
+    ] {
+        let (client, mut calls) = mock_server(vec![
+            folders(),
+            membership(json!([{"id":"confirmed","mailboxIds":{(source):true}}])),
+            reply,
+        ])
+        .await?;
+        let ids = [EmailId::from("confirmed")];
+        empty_mailbox(&client, &ids, &MailboxId::from(source), role)
+            .await?
+            .require_all()?;
+        assert_eq!(calls.try_recv()?[0], "Mailbox/get");
+        let get = calls.try_recv()?;
+        assert_eq!(get[0], "Email/get");
+        assert_eq!(get[1]["ids"], json!(ids));
+        let set = calls.try_recv()?;
+        assert_eq!(set[0], "Email/set");
+        assert_eq!(set[1]["ifInState"], "original");
+        if source == "j" {
+            assert_eq!(
+                set[1]["update"],
+                json!({"confirmed":{"mailboxIds/j":false,"mailboxIds/t":true}})
+            );
+            assert!(set[1].get("destroy").is_none());
+        } else {
+            assert_eq!(set[1]["destroy"], json!(ids));
+        }
+        assert!(calls.try_recv().is_err());
+    }
+    let (client, mut calls) = mock_server(vec![
+        folders(),
+        membership(json!([{"id":"rescued","mailboxIds":{"i":true}}])),
+    ])
+    .await?;
+    let stale = empty_mailbox(
+        &client,
+        &[EmailId::from("rescued")],
+        &MailboxId::from("t"),
+        CleanupRole::Trash,
+    )
+    .await;
+    assert!(stale.is_err());
+    assert_eq!(calls.try_recv()?[0], "Mailbox/get");
+    assert_eq!(calls.try_recv()?[0], "Email/get");
+    assert!(calls.try_recv().is_err());
+    Ok(())
+}

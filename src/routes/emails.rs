@@ -832,6 +832,14 @@ async fn apply_bulk_action(
     source: &MailboxId,
 ) -> std::result::Result<(jmap::MutationOutcome, &'static str), MissiveError> {
     let result = match action {
+        "empty-junk" => (
+            jmap::empty_mailbox(client, ids, source, jmap::CleanupRole::Junk).await?,
+            "moved to Trash",
+        ),
+        "empty-trash" => (
+            jmap::empty_mailbox(client, ids, source, jmap::CleanupRole::Trash).await?,
+            "permanently deleted",
+        ),
         "delete" => {
             let trash = jmap::find_mailbox_by_role(client, "trash").await?;
             let label = if *source == trash {

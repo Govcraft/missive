@@ -150,6 +150,10 @@ where
         .add_version(ApiVersion::V1, |router| {
             router
                 .route("/mailboxes", get(routes::mailboxes::list_mailboxes))
+                .route(
+                    "/mailboxes/empty-preview",
+                    get(routes::mailboxes::empty_preview),
+                )
                 .route("/emails", get(routes::emails::list_emails))
                 .route("/emails/unread-ids", get(routes::emails::unread_ids))
                 .route(

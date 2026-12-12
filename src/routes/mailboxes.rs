@@ -1,7 +1,7 @@
 use acton_service::prelude::*;
 
 use crate::error::MissiveError;
-use crate::jmap::{self, MailboxInfo};
+use crate::jmap::{self, MailboxId, MailboxInfo};
 use crate::session::AuthenticatedClient;
 
 #[derive(Deserialize)]
@@ -33,4 +33,22 @@ pub async fn list_mailboxes(
         mailboxes,
         active_mailbox_id,
     }))
+}
+
+/// The folder preview deliberately ignores search and pagination parameters.
+#[derive(Deserialize)]
+pub struct EmptyPreviewParams {
+    mailbox_id: MailboxId,
+}
+
+/// Preview the complete set of messages that would be moved or destroyed.
+pub async fn empty_preview(
+    AuthenticatedClient(client, _, _): AuthenticatedClient,
+    Query(params): Query<EmptyPreviewParams>,
+) -> std::result::Result<impl IntoResponse, MissiveError> {
+    let preview = jmap::preview_cleanup(&client, &params.mailbox_id).await?;
+    Ok((
+        [(axum::http::header::CACHE_CONTROL, "no-store")],
+        axum::Json(preview),
+    ))
 }

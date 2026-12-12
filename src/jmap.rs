@@ -391,8 +391,7 @@ fn selection_changed() -> MissiveError {
     })
 }
 
-/// Query IDs only. A server may cap a page below the requested limit, so use
-/// the actual result length and never combine pages from different states.
+/// Snapshot every unread message matching the current mailbox and search.
 pub async fn fetch_unread_ids(
     client: &Client,
     mailbox_id: &MailboxId,
@@ -402,6 +401,15 @@ pub async fn fetch_unread_ids(
         build_email_filter(mailbox_id, search),
         email::query::Filter::not_keyword("$seen").into(),
     ]);
+    fetch_matching_ids(client, filter).await
+}
+
+/// Query IDs only. A server may cap a page below the requested limit, so use
+/// the actual result length and never combine pages from different states.
+async fn fetch_matching_ids(
+    client: &Client,
+    filter: Filter<email::query::Filter>,
+) -> Result<Vec<EmailId>, MissiveError> {
     let mut ids = Vec::new();
     let mut seen = std::collections::HashSet::new();
     let mut state = None;
@@ -1194,17 +1202,81 @@ pub async fn delete_emails(
     change.apply(client, ids, Some(state)).await
 }
 
-pub async fn find_mailbox_by_role(client: &Client, role: &str) -> Result<MailboxId, MissiveError> {
-    let mailboxes = fetch_mailboxes(client).await?;
-    mailboxes
-        .iter()
-        .find(|m| m.role == role)
-        .map(|m| m.id.clone())
-        .ok_or_else(|| {
-            MissiveError::Jmap(JmapErrorKind::NoMailbox {
-                role: role.to_string(),
-            })
+fn unique_role_id(mailboxes: &[MailboxInfo], role: &str) -> Result<MailboxId, MissiveError> {
+    let mut matches = mailboxes.iter().filter(|m| m.role == role);
+    let mailbox = matches.next().ok_or_else(|| {
+        MissiveError::Jmap(JmapErrorKind::NoMailbox {
+            role: role.to_string(),
         })
+    })?;
+    if mailbox.id.as_str().is_empty() || matches.next().is_some() {
+        return Err(selection_changed());
+    }
+    Ok(mailbox.id.clone())
+}
+
+pub async fn find_mailbox_by_role(client: &Client, role: &str) -> Result<MailboxId, MissiveError> {
+    unique_role_id(&fetch_mailboxes(client).await?, role)
+}
+
+/// Only the JMAP roles can authorize folder cleanup, never a display name.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CleanupRole {
+    Junk,
+    Trash,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CleanupPreview {
+    role: CleanupRole,
+    ids: Vec<EmailId>,
+}
+
+/// Resolve source and destination from one Mailbox/get response. A Junk
+/// operation must never reach the permanent-deletion branch of delete_emails.
+fn cleanup_target(
+    mailboxes: &[MailboxInfo],
+    source: &MailboxId,
+) -> Result<(CleanupRole, MailboxId), MissiveError> {
+    let trash = unique_role_id(mailboxes, "trash")?;
+    let mut sources = mailboxes.iter().filter(|m| m.id == *source);
+    let role = sources.next().map(|m| m.role.as_str());
+    if sources.next().is_some() {
+        return Err(selection_changed());
+    }
+    match role {
+        Some("trash") if source == &trash => Ok((CleanupRole::Trash, trash)),
+        Some("junk") if source != &trash && source == &unique_role_id(mailboxes, "junk")? => {
+            Ok((CleanupRole::Junk, trash))
+        }
+        _ => Err(selection_changed()),
+    }
+}
+
+/// Snapshot all messages in the role-checked folder without opening any.
+pub async fn preview_cleanup(
+    client: &Client,
+    source: &MailboxId,
+) -> Result<CleanupPreview, MissiveError> {
+    let (role, _) = cleanup_target(&fetch_mailboxes(client).await?, source)?;
+    let ids = fetch_matching_ids(client, build_email_filter(source, None)).await?;
+    Ok(CleanupPreview { role, ids })
+}
+
+/// Apply only the IDs explicitly confirmed by the user. Re-querying the
+/// folder here would silently include mail received after confirmation.
+pub async fn empty_mailbox(
+    client: &Client,
+    ids: &[EmailId],
+    source: &MailboxId,
+    expected: CleanupRole,
+) -> Result<MutationOutcome, MissiveError> {
+    let (role, trash) = cleanup_target(&fetch_mailboxes(client).await?, source)?;
+    if role != expected {
+        return Err(selection_changed());
+    }
+    delete_emails(client, ids, source, &trash).await
 }
 
 pub async fn move_email(
