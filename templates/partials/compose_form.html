@@ -1,90 +1,55 @@
 <div class="composer">
     <div class="compose-heading">
-        <button type="button" class="icon-button md:hidden" aria-label="Back to list" onclick="showMailPane('emails')">
+        <button type="button" class="icon-button" aria-label="Back to list" onclick="showMailPane('emails')">
             <svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>
         </button>
         <h2>{{ title }}</h2>
     </div>
-    <div class="border-t border-border px-4 py-5 sm:px-6">
-        <form id="compose-form" method="post" hx-target="#email-detail-pane" hx-swap="innerHTML" class="space-y-2">
-            {% if let Some(identity) = identities.first() %}
-            <input type="hidden" name="identity_id" value="{{ identity.id }}" />
-            <input type="hidden" name="in_reply_to" value="{{ form.in_reply_to }}" />
-            <input type="hidden" name="references_header" value="{{ form.references_header }}" />
-            <div class="flex items-center gap-3">
-                <label class="w-16 shrink-0 text-right text-sm/6 font-medium text-on-surface">From</label>
-                <div class="truncate min-w-0 flex-1 rounded-md bg-surface-dim px-3 py-1.5 text-base text-on-surface sm:text-sm/6">
-                    {{ identity.name }} &lt;{{ identity.email }}&gt;
-                </div>
-            </div>
-            {% endif %}
-
-            <div class="flex items-center gap-3">
-                <label for="to" class="w-16 shrink-0 text-right text-sm/6 font-medium text-on-surface">To</label>
+    <form id="compose-form" method="post" hx-target="#email-detail-pane" hx-swap="innerHTML">
+        {% if let Some(identity) = identities.first() %}
+        <input type="hidden" name="identity_id" value="{{ identity.id }}">
+        <input type="hidden" name="in_reply_to" value="{{ form.in_reply_to }}">
+        <input type="hidden" name="references_header" value="{{ form.references_header }}">
+        <div class="address-line">
+            <span>From</span>
+            <div class="truncate" title="{{ identity.email }}">{{ identity.name }} &lt;{{ identity.email }}&gt;</div>
+        </div>
+        {% endif %}
+        <div class="recipients">
+            <div class="address-line">
+                <label for="to">To</label>
                 <input id="to" type="text" name="to" value="{{ form.to }}" required
-                    class="min-w-0 flex-1 rounded-md bg-surface px-3 py-1.5 text-base text-on-surface outline-1 -outline-offset-1 outline-border-strong placeholder:text-on-surface-faint focus:outline-2 focus:-outline-offset-2 focus:outline-ring sm:text-sm/6"
-                    placeholder="recipient@example.com" />
+                       inputmode="email" autocapitalize="none" placeholder="Add recipients">
             </div>
-
             <details class="copies" {% if !form.cc.is_empty() || !form.bcc.is_empty() %}open{% endif %}>
-                <summary>Cc / Bcc</summary>
-                <div class="flex items-center gap-3">
-                    <label for="cc" class="w-16 shrink-0 text-right text-sm/6 font-medium text-on-surface">Cc</label>
-                    <input id="cc" type="text" name="cc" value="{{ form.cc }}"
-                        class="min-w-0 flex-1 rounded-md bg-surface px-3 py-1.5 text-base text-on-surface outline-1 -outline-offset-1 outline-border-strong placeholder:text-on-surface-faint focus:outline-2 focus:-outline-offset-2 focus:outline-ring sm:text-sm/6"
-                        placeholder="cc@example.com" />
+                <summary>Cc, Bcc <svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
+                <div class="address-line">
+                    <label for="cc">Cc</label>
+                    <input id="cc" type="text" name="cc" value="{{ form.cc }}" inputmode="email" autocapitalize="none" placeholder=" ">
                 </div>
-
-                <div class="flex items-center gap-3">
-                    <label for="bcc" class="w-16 shrink-0 text-right text-sm/6 font-medium text-on-surface">Bcc</label>
-                    <input id="bcc" type="text" name="bcc" value="{{ form.bcc }}"
-                        class="min-w-0 flex-1 rounded-md bg-surface px-3 py-1.5 text-base text-on-surface outline-1 -outline-offset-1 outline-border-strong placeholder:text-on-surface-faint focus:outline-2 focus:-outline-offset-2 focus:outline-ring sm:text-sm/6"
-                        placeholder="bcc@example.com" />
+                <div class="address-line">
+                    <label for="bcc">Bcc</label>
+                    <input id="bcc" type="text" name="bcc" value="{{ form.bcc }}" inputmode="email" autocapitalize="none" placeholder=" ">
                 </div>
             </details>
-            <div class="flex items-center gap-3">
-                <label for="subject" class="w-16 shrink-0 text-right text-sm/6 font-medium text-on-surface">Subject</label>
-                <input id="subject" type="text" name="subject" value="{{ form.subject }}"
-                    class="min-w-0 flex-1 rounded-md bg-surface px-3 py-1.5 text-base text-on-surface outline-1 -outline-offset-1 outline-border-strong placeholder:text-on-surface-faint focus:outline-2 focus:-outline-offset-2 focus:outline-ring sm:text-sm/6" />
-            </div>
-
-            <div class="editor-group">
-                <label class="sr-only" for="compose-editor">Message</label>
-                <div class="min-w-0 flex-1">
-                    <input id="body_html" type="hidden" name="body_html" value="{{ form.body_html }}">
-                    <trix-editor id="compose-editor" placeholder="Write your message…" input="body_html"
-                        class="trix-content block w-full rounded-md bg-surface px-3 py-1.5 text-base text-on-surface outline-1 -outline-offset-1 outline-border-strong focus:outline-2 focus:-outline-offset-2 focus:outline-ring sm:text-sm/6">
-                    </trix-editor>
-                </div>
-            </div>
-
-            <input type="hidden" id="attachments-json" name="attachments_json" value="{{ form.attachments_json }}" />
-            <div id="attachment-list" aria-live="polite" class="space-y-2"></div>
-
-            <div class="compose-actions">
-                <span class="isolate inline-flex rounded-md shadow-xs">
-                    <button type="button"
-                        hx-get="/api/v1/compose/cancel"
-                        hx-target="#email-detail-pane"
-                        hx-swap="innerHTML"
-                        class="relative inline-flex items-center rounded-l-md bg-surface px-3 py-2 text-sm font-semibold text-on-surface inset-ring-1 inset-ring-border-strong hover:bg-surface-hover focus:z-10 transition-colors">
-                        Cancel
-                    </button>
-                    <button type="button"
-                        hx-post="/api/v1/drafts"
-                        hx-target="#email-detail-pane"
-                        hx-swap="innerHTML"
-                        hx-include="#compose-form"
-                        class="relative -ml-px inline-flex items-center bg-surface px-3 py-2 text-sm font-semibold text-on-surface inset-ring-1 inset-ring-border-strong hover:bg-surface-hover focus:z-10 transition-colors">
-                        Save Draft
-                    </button>
-                    <button type="submit"
-                        hx-post="/api/v1/send"
-                        class="relative -ml-px inline-flex items-center rounded-r-md bg-primary px-3 py-2 text-sm font-semibold text-on-primary inset-ring-1 inset-ring-primary hover:bg-primary-hover focus:z-10 transition-colors">
-                        Send
-                    </button>
-                </span>
-            </div>
-        </form>
-    </div>
+        </div>
+        <div class="address-line">
+            <label for="subject">Subject</label>
+            <input id="subject" type="text" name="subject" value="{{ form.subject }}">
+        </div>
+        <div class="editor-group">
+            <input id="body_html" type="hidden" name="body_html" value="{{ form.body_html }}">
+            <trix-editor id="compose-editor" aria-label="Message" placeholder="Write your message…" input="body_html" class="trix-content"></trix-editor>
+        </div>
+        <input type="hidden" id="attachments-json" name="attachments_json" value="{{ form.attachments_json }}">
+        <div id="attachment-list" aria-live="polite" class="space-y-2"></div>
+        <div class="compose-actions">
+            <button type="button" hx-get="/api/v1/compose/cancel" hx-target="#email-detail-pane" hx-swap="innerHTML">Cancel</button>
+            <button type="button" hx-post="/api/v1/drafts" hx-include="#compose-form"
+                    hx-target="#email-detail-pane" hx-swap="innerHTML">Save draft</button>
+            <button type="submit" class="primary-button" hx-post="/api/v1/send">
+                <svg class="icon" aria-hidden="true"><use href="#i-sent"/></svg>Send
+            </button>
+        </div>
+    </form>
 </div>
