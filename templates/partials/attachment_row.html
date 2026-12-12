@@ -5,7 +5,7 @@
     </svg>
     <span class="truncate">{{ name }}</span>
     <span class="text-xs text-on-surface-faint">{{ size_display }}</span>
-    <button type="button" onclick="this.closest('div').remove(); updateAttachmentsJson();" class="ml-auto text-on-surface-faint hover:text-on-surface-muted">
+    <button type="button" data-remove-attachment aria-label="Remove {{ name }}" class="ml-auto text-on-surface-faint hover:text-on-surface-muted">
         <svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
         </svg>

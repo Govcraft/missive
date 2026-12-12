@@ -91,6 +91,7 @@
     <link rel="stylesheet" href="/static/css/app.css">
     <link rel="stylesheet" href="/static/css/trix.css">
     <script src="/static/js/trix.js"></script>
+    <script defer src="/static/js/compose.js"></script>
     <script>
     if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('/static/sw.js', { scope: '/' });
@@ -141,7 +142,7 @@ document.body.addEventListener('htmx:afterSwap', function(event) {
 document.addEventListener('keydown', function(e) {
     var tag = e.target.tagName;
     var isInput = (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target.isContentEditable);
-    var composeForm = document.querySelector('#email-detail-pane form[hx-post*="send"], #email-detail-pane form[hx-post*="compose"]');
+    var composeForm = document.querySelector('#compose-form');
     var dialog = document.getElementById('shortcuts-dialog');
     var detailPane = document.getElementById('email-detail-pane');
 
@@ -155,7 +156,7 @@ document.addEventListener('keydown', function(e) {
         }
         if (e.key === 'Escape') {
             e.preventDefault();
-            var cancelBtn = composeForm.querySelector('a[href="#"], button[hx-get*="empty"], .cancel-compose');
+            var cancelBtn = composeForm.querySelector('button[hx-get="/api/v1/compose/cancel"]');
             if (cancelBtn) { cancelBtn.click(); return; }
             if (detailPane) detailPane.replaceChildren();
             return;
@@ -296,53 +297,6 @@ document.body.addEventListener('htmx:afterSwap', function(event) {
     }
 });
 
-// Attachment management: collect data-* attributes into JSON hidden input
-function updateAttachmentsJson() {
-    var input = document.getElementById('attachments-json');
-    if (!input) return;
-    var rows = document.querySelectorAll('#attachment-list [data-blob-id]');
-    var attachments = [];
-    rows.forEach(function(row) {
-        attachments.push({
-            blob_id: row.getAttribute('data-blob-id'),
-            name: row.getAttribute('data-name'),
-            content_type: row.getAttribute('data-content-type')
-        });
-    });
-    input.value = JSON.stringify(attachments);
-}
-// Update JSON after an attachment upload is swapped in
-document.body.addEventListener('htmx:afterSwap', function(event) {
-    if (event.detail.target && event.detail.target.id === 'attachment-list') {
-        updateAttachmentsJson();
-    }
-});
-// Ensure fresh attachment data right before send/draft submission
-document.body.addEventListener('htmx:configRequest', function(event) {
-    var path = event.detail.path;
-    if (path === '/api/v1/send' || path === '/api/v1/drafts') {
-        updateAttachmentsJson();
-    }
-});
-// Trix attachment button: upload file to our blob endpoint, add to attachment list
-document.addEventListener('trix-attachment-add', function(event) {
-    var attachment = event.attachment;
-    var file = attachment.file;
-    if (!file) return;
-    // Remove the inline attachment from the editor — we handle attachments separately
-    attachment.remove();
-    var formData = new FormData();
-    formData.append('file', file);
-    fetch('/api/v1/compose/upload', { method: 'POST', body: formData })
-        .then(function(response) { return response.text(); })
-        .then(function(html) {
-            var list = document.getElementById('attachment-list');
-            if (list) {
-                list.insertAdjacentHTML('beforeend', html);
-                updateAttachmentsJson();
-            }
-        });
-});
 </script>
 </body>
 </html>
