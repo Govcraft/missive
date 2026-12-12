@@ -107,12 +107,14 @@
      hx-swap="innerHTML">
 </div>
 <script>
-function resizeEmailIframe(iframe) {
-    try {
-        iframe.style.height = iframe.contentDocument.documentElement.scrollHeight + 'px';
-    } catch(e) {
-        iframe.style.height = '600px';
-    }
+// Observe the message body, not the viewport. Images and line breaks can
+// change its height after the HTMX swap, especially on a phone.
+function sizeMessage(frame) {
+    const body = frame.contentDocument?.body;
+    if (!body) return;
+    const resize = () => { frame.style.height = Math.ceil(body.getBoundingClientRect().height) + 'px'; };
+    resize();
+    new ResizeObserver(resize).observe(body);
 }
 document.body.addEventListener('emailRead', function() {
     var row = document.querySelector('.email-row.bg-surface-selected');
@@ -135,9 +137,6 @@ document.body.addEventListener('htmx:afterSwap', function(event) {
             setTimeout(function() { toast.remove(); }, 5000);
         });
     }
-    document.querySelectorAll('iframe[srcdoc]').forEach(function(iframe) {
-        iframe.onload = function() { resizeEmailIframe(this); };
-    });
 });
 document.addEventListener('keydown', function(e) {
     var tag = e.target.tagName;

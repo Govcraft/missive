@@ -185,12 +185,16 @@
         {% when Some with (html) %}
         <iframe
             sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-            srcdoc="{{ html }}"
-            class="w-full border-0"
-            style="min-height: 200px;"
+            srcdoc="<!doctype html><html lang='en'><head><style>
+                html { color-scheme: only light; background: white; color: #19282c; }
+                body { display: flow-root; margin: 0; padding: 16px; font: 16px/1.6 sans-serif; overflow-wrap: anywhere; }
+                img { max-width: 100%; height: auto; }
+                pre { white-space: pre-wrap; }
+            </style></head><body>{{ html }}</body></html>"
+            class="block w-full rounded-lg border-0 bg-white"
             referrerpolicy="no-referrer"
             title="Email content"
-            onload="(function(f){var d=f.contentDocument;if(!d)return;var s=d.createElement('style');s.textContent='@media(prefers-color-scheme:dark){html{color-scheme:dark;filter:invert(0.88) hue-rotate(180deg);}}';if(document.documentElement.classList.contains('dark')){s.textContent='html{color-scheme:dark;filter:invert(0.88) hue-rotate(180deg);}html img,html video{filter:invert(1) hue-rotate(180deg);}'}d.head.appendChild(s);var h=d.body.scrollHeight;f.style.height=h+'px';})(this)">
+            onload="sizeMessage(this)">
         </iframe>
         {% when None %}
         <pre class="whitespace-pre-wrap text-sm text-on-surface font-sans leading-relaxed">{{ email.body_text }}</pre>
