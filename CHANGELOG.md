@@ -7,6 +7,8 @@ Missive now brings folders with unread mail into view and keeps the controls for
 ### What changes for users
 
 - Standard mailboxes, the current folder and folders with unread mail appear by default. Subfolders share a parent heading. To restore the full tree, choose **Settings → Mailbox folders → Show all folders**.
+- **Empty Junk** moves all messages in Junk to Trash after you confirm the count. **Move to Inbox** recovers messages from Junk, Trash or Archive. **Empty Trash** requires a separate confirmation and permanently deletes the messages.
+- **Settings** groups appearance, folder visibility and browser alerts. The account menu also includes keyboard shortcuts in Mail.
 - **Select unread** selects every unread message in the current folder or search, even on pages you have yet to load. The toolbar counts those messages separately so you can check the scope before acting.
 - **Compose** stays above the folders. **Select all** and the message count stay below search. A toolbar below the list shows the selection count and lets you clear it.
 - HTML messages start on a light background in dark mode. The reader, composer, calendar and contact views adapt to narrow screens.

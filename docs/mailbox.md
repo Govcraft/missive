@@ -29,11 +29,21 @@ Use the bar below the list to mark messages read or unread, star them, archive t
 
 Press `?` in Mail to see the shortcuts. Press `c` to compose. You can add attachments and format the message before sending with `Ctrl+Enter` or `⌘+Enter`.
 
-## Adjust the reading view
+## Clear Junk or recover a message
 
-Choose **System**, **Light** or **Dark** under **Settings → Appearance**. HTML messages start with a light background so that dark text remains legible even when the surrounding interface is dark.
+Open **Junk** or **Spam**, depending on your server. Check the folder for messages you want to keep before emptying it.
 
-To receive new mail alerts, allow notifications in the account menu and keep Mail open in a background tab. If the browser blocks notifications, change the permission in its site settings. The offline page lets you retry the connection. Reading mail requires a connection.
+- **Keep a message.** Open it and choose **Move to Inbox**. For several messages, select them and choose **Inbox** in the toolbar. These actions also work in Trash and Archive.
+- **Clear the folder.** Choose **Empty Junk** or **Empty Spam** beside the folder name. Check the count, then choose **Move to Trash**. The count includes read and unread messages across all pages. Mail that arrives after the count stays in the folder.
+- **Delete permanently.** Open **Trash** and choose **Empty Trash**. Review the count before choosing **Delete permanently**. You cannot undo this action.
+
+If you see only search results or have messages selected, clear the search or selection to bring back the folder action. Once the folder is empty, choose **Back to Inbox**.
+
+## Set appearance and alerts
+
+Open your account menu and choose **Settings**. Under **Appearance**, choose **System**, **Light** or **Dark**. HTML messages start with a light background so that dark text remains legible even when the surrounding interface is dark.
+
+Under **Notifications**, turn on **New mail alerts** and allow notifications in your browser. Keep Mail open in a background tab to receive alerts. If the browser blocks notifications, change the permission in its site settings. You can turn alerts off in Missive without changing the browser permission.
 
 ## Use calendars and contacts
 
