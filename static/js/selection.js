@@ -25,6 +25,7 @@ function syncSelection() {
     document.getElementById('bulk-count').textContent = total + ' selected' +
         (unloaded.size ? ' · ' + unloaded.size + ' not loaded' : '');
     selectionBar.classList.toggle('hidden', !total);
+    selectionBar.dispatchEvent(new Event('selectionUpdated'));
 }
 
 function cancelUnread() {

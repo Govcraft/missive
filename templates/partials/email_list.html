@@ -9,6 +9,8 @@
     {% when None %}
     <svg class="icon" aria-hidden="true"><use href="#i-inbox"/></svg>
     <strong>This mailbox is empty</strong>
+    <button type="button" class="return-inbox" hidden
+            onclick="document.querySelector('.mailbox-item[data-inbox]').click()">Back to Inbox</button>
     {% endmatch %}
 </div>
 {% endif %}

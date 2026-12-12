@@ -16,10 +16,13 @@
         <button type="button" hx-post="/api/v1/emails/bulk" hx-vals='{"action":"flag"}'>
             <svg class="icon" aria-hidden="true"><use href="#i-star"/></svg>Star
         </button>
-        <button type="button" hx-post="/api/v1/emails/bulk" hx-vals='{"action":"archive"}'>
+        <button type="button" id="bulk-inbox" hx-post="/api/v1/emails/bulk" hx-vals='{"action":"inbox"}' aria-label="Move to Inbox" title="Move to Inbox" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-inbox"/></svg>Inbox
+        </button>
+        <button type="button" id="bulk-archive" hx-post="/api/v1/emails/bulk" hx-vals='{"action":"archive"}'>
             <svg class="icon" aria-hidden="true"><use href="#i-archive"/></svg>Archive
         </button>
-        <button type="button" hx-post="/api/v1/emails/bulk" hx-vals='{"action":"spam"}'>
+        <button type="button" id="bulk-spam" hx-post="/api/v1/emails/bulk" hx-vals='{"action":"spam"}'>
             <svg class="icon" aria-hidden="true"><use href="#i-junk"/></svg>Spam
         </button>
         <button type="button" hx-post="/api/v1/emails/bulk" hx-vals='{"action":"delete"}'

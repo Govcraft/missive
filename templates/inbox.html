@@ -31,6 +31,9 @@
                     <span id="compact-folder-heading">Inbox</span>
                     <svg class="icon" aria-hidden="true"><use href="#i-down"/></svg>
                 </button>
+                <button type="button" id="empty-folder" aria-haspopup="dialog" aria-controls="cleanup-dialog" hidden>
+                    <svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span>Empty folder</span>
+                </button>
                 {% include "partials/compose_button.html" %}
             </div>
             <label class="search-field">
@@ -64,7 +67,7 @@
     <template id="reader-placeholder">{% include "partials/empty_state.html" %}</template>
 </div>
 
-<script src="/static/js/selection.js?v=10"></script>
+<script src="/static/js/selection.js?v=11"></script>
 <script>
 const mailGrid = document.querySelector('.missive-grid');
 const reader = document.getElementById('email-detail-pane');
@@ -180,6 +183,7 @@ function selectMailbox(link) {
     link.setAttribute('aria-current', 'page');
     groupFolders(document.getElementById('mailbox-list'));
     active.value = link.dataset.id;
+    document.getElementById('empty-folder').hidden = true;
     document.getElementById('search-input').value = '';
     showMailPane('emails');
 }
@@ -224,4 +228,6 @@ document.body.addEventListener('htmx:sseMessage', function(event) {
 });
 </script>
 {% include "partials/shortcuts_modal.html" %}
+{% include "partials/cleanup_dialog.html" %}
+<script src="/static/js/folder-actions.js?v=11"></script>
 {% endblock %}

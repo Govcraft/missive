@@ -804,6 +804,7 @@ hr.folder-heading { border-color: var(--color-border); margin-block: 10px; }
     font-weight: 550;
     color: var(--ink-accent);
 }
+.missive-grid:has(#email-list-pane > .empty-list) .empty-reader :is(h2, p, button) { display: none; }
 .empty-reader button:hover { background: var(--color-surface-hover); }
 
 /* Compose a letter */
@@ -1252,4 +1253,83 @@ hr.folder-heading { border-color: var(--color-border); margin-block: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+/* Whole-folder actions stay separate from the selection toolbar. */
+#empty-folder:not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    color: var(--color-on-surface-secondary);
+    border: 1px solid var(--color-border-strong);
+    border-radius: 9px;
+    padding: 0 11px;
+    min-height: 38px;
+    max-width: 51%;
+    font-size: 13px;
+    font-weight: 610;
+}
+#empty-folder .icon { width: 16px; }
+#empty-folder span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+#empty-folder:hover { background: var(--color-surface-hover); color: var(--color-danger); }
+.selection-tools button[hidden], .reader-actions button[hidden] { display: none; }
+.folder-recovery:not([hidden]) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 3px var(--gutter);
+    font-size: 13px;
+    background: var(--color-surface-dim);
+    border-bottom: 1px solid var(--color-border);
+    color: var(--color-on-surface-muted);
+}
+.folder-recovery span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.move-inbox {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    gap: 7px;
+    color: var(--ink-accent);
+    font-weight: 640;
+    min-height: 44px;
+    border-radius: 8px;
+    padding-inline: 8px;
+    margin-right: -8px;
+}
+.move-inbox:hover { background: var(--color-primary-surface); }
+.move-inbox .icon { width: 17px; }
+#cleanup-dialog {
+    margin: auto;
+    width: min(420px, 92vw);
+    max-height: 92dvh;
+    background: var(--color-surface);
+    color: var(--color-on-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 20px;
+    box-shadow: 0 20px 64px #00182030;
+}
+.cleanup-copy { padding: clamp(18px, 5vw, 26px); overflow-wrap: anywhere; }
+.cleanup-copy .icon { width: 23px; height: 23px; color: var(--ink-accent); }
+#cleanup-dialog[data-role="trash"] .icon { color: var(--color-danger); }
+#cleanup-title { font: 560 28px/1.15 var(--font-serif); letter-spacing: -.03em; margin: 14px 0 8px; }
+#cleanup-description { color: var(--color-on-surface-secondary); line-height: 1.55; }
+#cleanup-dialog footer {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+    padding: 12px clamp(12px, 4vw, 22px);
+    border-top: 1px solid var(--color-border);
+    background: var(--color-surface-dim);
+}
+#cleanup-dialog button { min-height: 44px; font-weight: 620; border-radius: 10px; padding-inline: 14px; }
+#cleanup-dialog [type=button]:hover { background: var(--color-surface-hover); }
+#cleanup-dialog[data-role="trash"] .primary-button { color: #fff; background: #ad3733; }
+#cleanup-dialog[data-role="trash"] .primary-button:hover { background: #982a28; }
+@media (max-width: 1099px) {
+    #empty-folder:not([hidden]) { min-height: 44px; padding-inline: 9px; margin-left: auto; }
+    .list-heading:has(#empty-folder:not([hidden])) .compose-button { width: 44px; flex: none; }
+    .list-heading:has(#empty-folder:not([hidden])) .compose-button span {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+    }
 }

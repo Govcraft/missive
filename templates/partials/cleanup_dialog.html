@@ -1,0 +1,16 @@
+<dialog id="cleanup-dialog" aria-labelledby="cleanup-title" aria-describedby="cleanup-description">
+    <form hx-post="/api/v1/emails/bulk" hx-swap="none" method="post">
+        <input type="hidden" name="action">
+        <input type="hidden" name="mailbox_id">
+        <input type="hidden" name="email_ids">
+        <div class="cleanup-copy">
+            <svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>
+            <h2 id="cleanup-title"></h2>
+            <p id="cleanup-description" role="status"></p>
+        </div>
+        <footer>
+            <button type="button" autofocus>Cancel</button>
+            <button class="primary-button" type="submit" disabled>Move to Trash</button>
+        </footer>
+    </form>
+</dialog>

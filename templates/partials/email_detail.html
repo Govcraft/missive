@@ -133,6 +133,14 @@
         </select>
         </div>
     </div>
+    <div class="folder-recovery" hidden>
+        <span></span>
+        <button type="button" class="move-inbox"
+                hx-post="/api/v1/emails/{{ email.id }}/unspam"
+                hx-include="#active-mailbox-id" hx-target="#email-detail-pane">
+            <svg class="icon" aria-hidden="true"><use href="#i-inbox"/></svg>Move to Inbox
+        </button>
+    </div>
     <div class="letter">
         <h2>{% if email.subject.is_empty() %}(No subject){% else %}{{ email.subject }}{% endif %}</h2>
         {% if !email.keywords.is_empty() %}

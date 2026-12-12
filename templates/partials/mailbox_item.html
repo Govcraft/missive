@@ -1,5 +1,5 @@
 <li>
-    <a href="#" class="mailbox-item" data-id="{{ mailbox.id }}"
+    <a href="#" class="mailbox-item" data-id="{{ mailbox.id }}" data-role="{{ mailbox.role }}"
        {% if mailbox.role == "inbox" %}data-inbox{% endif %}
        {% if let Some(parent) = mailbox.parent_id %}data-parent="{{ parent }}"{% endif %}
        style="--depth: {{ mailbox.depth }}"
