@@ -3,6 +3,7 @@ FROM node:22-bookworm-slim AS assets
 WORKDIR /app
 COPY package.json pnpm-lock.yaml ./
 RUN corepack enable && pnpm install --frozen-lockfile
+COPY scripts/vendor.mjs scripts/vendor.mjs
 COPY static/ static/
 COPY templates/ templates/
 RUN pnpm run build

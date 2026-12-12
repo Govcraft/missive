@@ -5,10 +5,10 @@
   "main": "index.js",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "build:css": "tailwindcss -i static/css/input.css -o static/css/app.css --minify",
-    "dev:css": "tailwindcss -i static/css/input.css -o static/css/app.css --watch",
-    "build:vendor": "mkdir -p static/js static/css && cp node_modules/trix/dist/trix.umd.min.js static/js/trix.js && cp node_modules/trix/dist/trix.css static/css/trix.css",
-    "build": "pnpm run build:vendor && pnpm run build:css"
+    "build:css": "pnpm run build:vendor && tailwindcss -i static/css/input.css -o static/css/app.css --minify",
+    "dev:css": "pnpm run build:vendor && tailwindcss -i static/css/input.css -o static/css/app.css --watch",
+    "build:vendor": "node scripts/vendor.mjs",
+    "build": "pnpm run build:css"
   },
   "keywords": [],
   "author": "",
@@ -16,11 +16,14 @@
   "packageManager": "pnpm@10.30.3",
   "devDependencies": {
     "@tailwindcss/cli": "^4.2.1",
-    "htmx.org": "2.0.4",
     "playwright": "^1.66.0",
     "tailwindcss": "^4.2.1"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/newsreader": "^5.3.1",
+    "htmx-ext-sse": "^2.2.4",
+    "htmx.org": "2.0.4",
     "trix": "^2.1.21"
   }
 }

@@ -15,6 +15,7 @@ static/css/app.css
 
 # Vendor build artifacts
 static/js/trix.js
+static/vendor/
 static/css/trix.css
 
 # Task runner
