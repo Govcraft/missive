@@ -178,6 +178,11 @@ async fn push_flash(session: &Session, message: FlashMessage) {
     }
 }
 
+async fn keep_view_with_error(session: &Session, message: impl Into<String>) -> Response {
+    push_flash(session, FlashMessage::error(message)).await;
+    ([("HX-Reswap", "none"), ("HX-Trigger", "flashUpdated")], "").into_response()
+}
+
 fn empty_state_with_flash() -> Response {
     HtmlTemplate::page(EmptyStateTemplate)
         .with_hx_trigger("flashUpdated")
@@ -370,11 +375,19 @@ pub async fn delete_email(
     trace!("delete_email: id={id}");
     let trash_id = jmap::find_mailbox_by_role(&client, "trash").await?;
 
+    if let Err(error) = jmap::delete_emails(
+        &client,
+        std::slice::from_ref(&id),
+        &params.mailbox_id,
+        &trash_id,
+    )
+    .await
+    {
+        return Ok(keep_view_with_error(&session, error.to_string()).await);
+    }
     let flash_msg = if params.mailbox_id == trash_id {
-        jmap::delete_email(&client, &id).await?;
         "Email permanently deleted"
     } else {
-        jmap::move_email(&client, &id, &params.mailbox_id, &trash_id).await?;
         "Email moved to trash"
     };
 
@@ -850,11 +863,14 @@ pub async fn bulk_action(
     let flash_msg = match form.action.as_str() {
         "delete" => {
             let trash_id = jmap::find_mailbox_by_role(&client, "trash").await?;
+            if let Err(error) =
+                jmap::delete_emails(&client, &ids, &form.mailbox_id, &trash_id).await
+            {
+                return Ok(keep_view_with_error(&session, error.to_string()).await);
+            }
             if form.mailbox_id == trash_id {
-                jmap::bulk_delete_emails(&client, &ids).await?;
                 format!("{count} emails permanently deleted")
             } else {
-                jmap::bulk_move_emails(&client, &ids, &form.mailbox_id, &trash_id).await?;
                 format!("{count} emails moved to trash")
             }
         }

@@ -30,6 +30,7 @@
         <a href="#"
            hx-get="/api/v1/emails/{{ email.id }}"
            hx-target="#email-detail-pane"
+           hx-sync="#email-detail-pane:replace"
            hx-swap="innerHTML"
            class="flex-1 min-w-0 block px-4 py-4 cursor-pointer"
            onclick="document.querySelectorAll('.email-row').forEach(el => el.classList.remove('bg-surface-selected')); this.closest('.email-row').classList.add('bg-surface-selected');">

@@ -4,9 +4,22 @@
         <a href="#"
            hx-get="/api/v1/emails?mailbox_id={{ mailbox.id }}"
            hx-target="#email-list-pane"
+           hx-sync="#email-detail-pane:replace"
            hx-swap="innerHTML"
            class="mailbox-item flex items-center justify-between rounded-md px-4 py-1.5 text-sm hover:bg-surface-hover cursor-pointer transition-colors sm:px-6{% if (active_mailbox_id.is_empty() && mailbox.role == "inbox") || mailbox.id.as_str() == active_mailbox_id.as_str() %} bg-surface-selected text-on-surface-secondary font-semibold{% endif %}"
-           {% if active_mailbox_id.is_empty() && mailbox.role == "inbox" %}hx-trigger="load, click" {% endif %}onclick="document.querySelectorAll('.mailbox-item').forEach(el => el.classList.remove('bg-surface-selected', 'text-on-surface-secondary', 'font-semibold')); this.classList.add('bg-surface-selected', 'text-on-surface-secondary', 'font-semibold'); document.getElementById('active-mailbox-id').value = '{{ mailbox.id }}'; document.getElementById('search-input').value = ''; var grid = document.querySelector('.missive-grid'); if (grid) grid.dataset.activePane = 'emails';">
+           {% if active_mailbox_id.is_empty() && mailbox.role == "inbox" %}hx-trigger="load, click" {% endif %}onclick="
+               const active = document.getElementById('active-mailbox-id');
+               if (active.value !== '{{ mailbox.id }}') {
+                   document.querySelector('#email-detail-pane [data-email-detail]')?.remove();
+                   document.getElementById('email-list-pane').replaceChildren();
+                   document.body.dispatchEvent(new Event('bulkSelectionChanged'));
+               }
+               document.querySelectorAll('.mailbox-item').forEach(el => el.classList.remove('bg-surface-selected', 'text-on-surface-secondary', 'font-semibold'));
+               this.classList.add('bg-surface-selected', 'text-on-surface-secondary', 'font-semibold');
+               active.value = '{{ mailbox.id }}';
+               document.getElementById('search-input').value = '';
+               const grid = document.querySelector('.missive-grid');
+               if (grid) grid.dataset.activePane = 'emails';">
             <span class="truncate"{% if mailbox.depth > 0 %} style="padding-left: {{ mailbox.depth * 16 }}px"{% endif %}>
                 {{ mailbox.name }}
             </span>

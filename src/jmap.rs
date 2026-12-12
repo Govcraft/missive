@@ -969,25 +969,67 @@ pub async fn toggle_email_flagged(
     Ok(())
 }
 
-pub async fn delete_email(client: &Client, email_id: &EmailId) -> Result<(), MissiveError> {
-    trace!("Deleting email: id={email_id}");
-    let mut request = client.build();
-    request.set_email().destroy([email_id.as_str()]);
-    let mut response = request.send_set_email().await.map_err(|e| {
-        error!("JMAP Email/set destroy error: {e}");
+fn email_set_error(error: jmap_client::Error) -> MissiveError {
+    MissiveError::Jmap(JmapErrorKind::QueryFailed {
+        method: "Email/set".to_owned(),
+        message: error.to_string(),
+    })
+}
+
+/// Check the entire selection before changing anything. A mailbox switch or
+/// another client moving a message must never turn a soft delete into a destroy.
+pub async fn delete_emails(
+    client: &Client,
+    ids: &[EmailId],
+    source: &MailboxId,
+    trash: &MailboxId,
+) -> Result<(), MissiveError> {
+    let mut read = client.build();
+    read.get_email()
+        .ids(ids.iter().map(EmailId::as_str))
+        .properties([email::Property::Id, email::Property::MailboxIds]);
+    let snapshot = read.send_get_email().await.map_err(|e| {
         MissiveError::Jmap(JmapErrorKind::QueryFailed {
-            method: "Email/set".to_string(),
+            method: "Email/get".to_owned(),
             message: e.to_string(),
         })
     })?;
-    response.destroyed(email_id.as_str()).map_err(|e| {
-        error!("JMAP destroy failed for {email_id}: {e}");
-        MissiveError::Jmap(JmapErrorKind::QueryFailed {
-            method: "Email/set".to_string(),
-            message: format!("Failed to delete email: {e}"),
-        })
-    })?;
-    trace!("Email deleted successfully: id={email_id}");
+    let members: std::collections::HashSet<_> = snapshot
+        .list()
+        .iter()
+        .filter(|message| message.mailbox_ids().contains(&source.as_str()))
+        .filter_map(|message| message.id())
+        .collect();
+    if ids.is_empty()
+        || snapshot.state().is_empty()
+        || !snapshot.not_found().is_empty()
+        || ids.iter().any(|id| !members.contains(id.as_str()))
+    {
+        return Err(MissiveError::Jmap(JmapErrorKind::Unknown {
+            message: "Selection changed. Refresh the folder and select the messages again.".into(),
+        }));
+    }
+
+    let mut write = client.build();
+    let changes = write.set_email().if_in_state(snapshot.state());
+    if source == trash {
+        changes.destroy(ids.iter().map(EmailId::as_str));
+    } else {
+        for id in ids {
+            changes
+                .update(id.as_str())
+                .mailbox_id(source.as_str(), false)
+                .mailbox_id(trash.as_str(), true);
+        }
+    }
+    let mut result = write.send_set_email().await.map_err(email_set_error)?;
+    for id in ids {
+        if source == trash {
+            result.destroyed(id.as_str()).map_err(email_set_error)?;
+        } else {
+            result.updated(id.as_str()).map_err(email_set_error)?;
+        }
+    }
     Ok(())
 }
 
@@ -1054,25 +1096,6 @@ pub async fn bulk_move_emails(
         })
     })?;
     trace!("Bulk moved {} emails successfully", email_ids.len());
-    Ok(())
-}
-
-pub async fn bulk_delete_emails(
-    client: &Client,
-    email_ids: &[EmailId],
-) -> Result<(), MissiveError> {
-    trace!("Bulk deleting {} emails", email_ids.len());
-    let ids: Vec<&str> = email_ids.iter().map(|id| id.as_str()).collect();
-    let mut request = client.build();
-    request.set_email().destroy(ids);
-    request.send_set_email().await.map_err(|e| {
-        error!("JMAP bulk delete error: {e}");
-        MissiveError::Jmap(JmapErrorKind::QueryFailed {
-            method: "Email/set".to_string(),
-            message: e.to_string(),
-        })
-    })?;
-    trace!("Bulk deleted {} emails successfully", email_ids.len());
     Ok(())
 }
 
@@ -1252,6 +1275,9 @@ pub async fn get_email_state(client: &Client) -> Result<String, MissiveError> {
     })?;
     Ok(response.state().to_string())
 }
+
+#[cfg(test)]
+mod mail_tests;
 
 #[cfg(test)]
 mod tests {
